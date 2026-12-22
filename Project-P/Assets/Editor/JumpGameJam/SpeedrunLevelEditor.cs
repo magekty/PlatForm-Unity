@@ -7,6 +7,7 @@ public static class SpeedrunLevelEditor
 {
     private const string SpriteFolder = "Assets/GeneratedSprites";
     private const string SpriteAssetPath = "Assets/GeneratedSprites/WhiteSquare.png";
+    private const float CornerSafeMargin = 6.0f;
 
     [MenuItem("Tools/Generate 90-Degree Speedrun Level")]
     public static void GenerateSpeedrunLevel()
@@ -97,7 +98,7 @@ public static class SpeedrunLevelEditor
         camController.backgroundLayers = bgRenderers;
         camController.rotationStepColors = layerColors;
 
-        // 4. LevelRoot 및 수학적 모듈형 청크 생성
+        // 4. LevelRoot 및 확장형 수학적 모듈 청크 생성 (2배 길이 코스)
         GameObject levelRootObj = new GameObject("LevelRoot");
         levelRootObj.transform.position = Vector3.zero;
         levelRootObj.transform.rotation = Quaternion.identity;
@@ -140,13 +141,17 @@ public static class SpeedrunLevelEditor
         Undo.RegisterCreatedObjectUndo(levelRootObj, "Generate LevelRoot");
         Undo.RegisterCreatedObjectUndo(playerObj, "Generate Player");
 
-        EditorUtility.DisplayDialog("완료", "90도 차원 스피드런 레벨 생성이 완료되었습니다.", "확인");
+        EditorUtility.DisplayDialog(
+            "완료",
+            $"90도 차원 스피드런 확장 레벨({levelDesign.segmentCount}개 세그먼트) 생성이 완료되었습니다.",
+            "확인"
+        );
     }
 
     private static void BuildProceduralLevel(Transform levelRoot, LevelDesignManager cfg, Sprite whiteSprite)
     {
-        int totalSegments = Mathf.Max(3, cfg.segmentCount);
-        float chunkLen = Mathf.Max(16f, cfg.chunkLength);
+        int totalSegments = Mathf.Max(5, cfg.segmentCount);
+        float baseChunkLen = Mathf.Max(28f, cfg.chunkLength);
         System.Random rng = new System.Random(cfg.randomSeed);
 
         // 시작 위치 뒤쪽 안전 벽 생성 (낙사 방지)
@@ -157,61 +162,100 @@ public static class SpeedrunLevelEditor
         Vector2 forward = Vector2.right;
         Vector2 up = Vector2.up;
 
-        int previousChunkType = -1;
+        int consecutiveTurnChunks = 0;
 
         for (int i = 0; i < totalSegments; i++)
         {
             int chunkType;
+
             if (i == 0)
             {
                 chunkType = 0;
             }
             else if (i == totalSegments - 1)
             {
-                chunkType = 0;
+                chunkType = rng.NextDouble() < 0.5 ? 0 : 3;
+            }
+            else if (consecutiveTurnChunks >= 2)
+            {
+                // 벽/절벽 청크가 최대 2번 연속된 후에는 반드시 전투/콤보 청크(A 또는 D) 강제 배치
+                chunkType = rng.NextDouble() < 0.55 ? 0 : 3;
             }
             else
             {
-                chunkType = rng.Next(0, 4);
-                if ((previousChunkType == 1 || previousChunkType == 2) && (chunkType == 1 || chunkType == 2) && rng.NextDouble() < 0.65)
+                // 전투/콤보 청크(A, D) 58% / 수직 벽·절벽 청크(B, C) 42%
+                double roll = rng.NextDouble();
+                if (roll < 0.34)
                 {
-                    chunkType = rng.Next(0, 2) == 0 ? 0 : 3;
+                    chunkType = 0; // 청크 A: 긴 직선 가속 + 순찰 (1~2마리)
+                }
+                else if (roll < 0.58)
+                {
+                    chunkType = 3; // 청크 D: 긴 직선 + 3연속 머리 밟기 체인
+                }
+                else if (roll < 0.79)
+                {
+                    chunkType = 1; // 청크 B: 수직 벽 돌파 ↑
+                }
+                else
+                {
+                    chunkType = 2; // 청크 C: 절벽 낙하 ↓
                 }
             }
 
+            if (chunkType == 1 || chunkType == 2)
+            {
+                consecutiveTurnChunks++;
+            }
+            else
+            {
+                consecutiveTurnChunks = 0;
+            }
+
             float angleDeg = Mathf.Atan2(forward.y, forward.x) * Mathf.Rad2Deg;
-            GameObject chunkObj = new GameObject($"Chunk_{i:D2}_Type{(char)('A' + chunkType)}");
+            GameObject chunkObj = new GameObject($"Chunk_{i:D3}_Type{(char)('A' + chunkType)}");
             chunkObj.transform.SetParent(levelRoot, false);
             chunkObj.transform.localPosition = new Vector3(cursor.x, cursor.y, 0f);
             chunkObj.transform.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
 
             switch (chunkType)
             {
-                case 0: // 청크 A: 직선 가속 + 몬스터 순찰 (1~2마리)
+                case 0: // 청크 A: 긴 직선 가속 + 몬스터 순찰 (1~2마리)
                 {
-                    CreateGroundBlock(chunkObj.transform, "Floor_A", new Vector2(chunkLen * 0.5f, -0.5f), new Vector2(chunkLen, 1f), 0f, whiteSprite);
+                    float straightLen = baseChunkLen * 1.25f;
+                    float safeMinX = CornerSafeMargin;
+                    float safeMaxX = straightLen - CornerSafeMargin;
+
+                    CreateGroundBlock(chunkObj.transform, "Floor_A", new Vector2(straightLen * 0.5f, -0.5f), new Vector2(straightLen, 1f), 0f, whiteSprite);
 
                     int enemyCount = (i == 0) ? 1 : rng.Next(1, 3);
                     if (enemyCount == 1)
                     {
-                        float patrolRange = Mathf.Min(3.5f, chunkLen * 0.25f);
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(chunkLen * 0.55f, 0.5f), patrolRange, whiteSprite);
+                        float centerX = straightLen * 0.5f;
+                        float maxAllowedRange = Mathf.Max(0.5f, (safeMaxX - safeMinX) * 0.38f);
+                        float patrolRange = Mathf.Min(3.8f, maxAllowedRange);
+                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(centerX, 0.5f), patrolRange, whiteSprite);
                     }
                     else
                     {
-                        float patrolRange = Mathf.Min(2.8f, chunkLen * 0.16f);
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(chunkLen * 0.35f, 0.5f), patrolRange, whiteSprite);
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_2", new Vector2(chunkLen * 0.72f, 0.5f), patrolRange, whiteSprite);
+                        float span = safeMaxX - safeMinX;
+                        float pos1 = safeMinX + span * 0.25f;
+                        float pos2 = safeMinX + span * 0.75f;
+                        float maxAllowedRange = Mathf.Max(0.5f, span * 0.18f);
+                        float patrolRange = Mathf.Min(2.8f, maxAllowedRange);
+
+                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(pos1, 0.5f), patrolRange, whiteSprite);
+                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_2", new Vector2(pos2, 0.5f), patrolRange, whiteSprite);
                     }
 
-                    cursor += forward * chunkLen;
+                    cursor += forward * straightLen;
                     break;
                 }
 
-                case 1: // 청크 B: 수직 벽 돌파 ↑
+                case 1: // 청크 B: 수직 벽 돌파 ↑ (모서리 전후 6유닛 이상 몬스터 미배치)
                 {
-                    float safeApproach = chunkLen * 0.45f;
-                    float verticalClimb = chunkLen * 0.65f;
+                    float safeApproach = Mathf.Max(CornerSafeMargin + 4.0f, baseChunkLen * 0.55f);
+                    float verticalClimb = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.70f);
 
                     CreateGroundBlock(chunkObj.transform, "ApproachFloor_B", new Vector2(safeApproach * 0.5f, -0.5f), new Vector2(safeApproach + 1f, 1f), 0f, whiteSprite);
                     CreateGroundBlock(chunkObj.transform, "VerticalWall_B", new Vector2(safeApproach + 0.5f, verticalClimb * 0.5f - 0.5f), new Vector2(1f, verticalClimb + 1f), 0f, whiteSprite);
@@ -225,10 +269,10 @@ public static class SpeedrunLevelEditor
                     break;
                 }
 
-                case 2: // 청크 C: 절벽 낙하 ↓
+                case 2: // 청크 C: 절벽 낙하 ↓ (모서리 전후 6유닛 이상 몬스터 미배치)
                 {
-                    float safeApproach = chunkLen * 0.45f;
-                    float cliffDrop = chunkLen * 0.65f;
+                    float safeApproach = Mathf.Max(CornerSafeMargin + 4.0f, baseChunkLen * 0.55f);
+                    float cliffDrop = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.70f);
 
                     CreateGroundBlock(chunkObj.transform, "ApproachFloor_C", new Vector2(safeApproach * 0.5f, -0.5f), new Vector2(safeApproach, 1f), 0f, whiteSprite);
                     CreateGroundBlock(chunkObj.transform, "CliffWall_C", new Vector2(safeApproach - 0.5f, -cliffDrop * 0.5f - 0.5f), new Vector2(1f, cliffDrop + 1f), 0f, whiteSprite);
@@ -242,24 +286,28 @@ public static class SpeedrunLevelEditor
                     break;
                 }
 
-                case 3: // 청크 D: 연속 머리 밟기 체인
+                case 3: // 청크 D: 긴 직선 + 연속 머리 밟기 체인 (모서리 6유닛 안전 여백 내 3마리 배치)
                 {
-                    CreateGroundBlock(chunkObj.transform, "Floor_D", new Vector2(chunkLen * 0.5f, -0.5f), new Vector2(chunkLen, 1f), 0f, whiteSprite);
+                    float chainLen = baseChunkLen * 1.35f;
+                    float safeMinX = CornerSafeMargin;
+                    float safeMaxX = chainLen - CornerSafeMargin;
 
-                    float[] ratios = new float[] { 0.28f, 0.52f, 0.76f };
-                    float chainPatrolRange = Mathf.Min(1.5f, chunkLen * 0.08f);
+                    CreateGroundBlock(chunkObj.transform, "Floor_D", new Vector2(chainLen * 0.5f, -0.5f), new Vector2(chainLen, 1f), 0f, whiteSprite);
+
+                    float span = safeMaxX - safeMinX;
+                    float[] ratios = new float[] { 0.14f, 0.50f, 0.86f };
+                    float chainPatrolRange = Mathf.Min(1.2f, span * 0.08f);
 
                     for (int m = 0; m < 3; m++)
                     {
-                        SpawnEnemy(chunkObj.transform, $"Enemy_Chain_{m + 1}", new Vector2(chunkLen * ratios[m], 0.5f), chainPatrolRange, whiteSprite);
+                        float posX = safeMinX + span * ratios[m];
+                        SpawnEnemy(chunkObj.transform, $"Enemy_Chain_{m + 1}", new Vector2(posX, 0.5f), chainPatrolRange, whiteSprite);
                     }
 
-                    cursor += forward * chunkLen;
+                    cursor += forward * chainLen;
                     break;
                 }
             }
-
-            previousChunkType = chunkType;
         }
 
         // 최종 차원 게이트 (Goal) 배치

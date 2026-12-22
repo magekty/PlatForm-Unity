@@ -8,6 +8,10 @@ public class PlayerRotatorController : MonoBehaviour
     [Header("References")]
     public Transform levelRoot;
 
+    [Header("Fall & Rotation Safety")]
+    public float maxFallDistance = 35f;
+    public float postRotationGraceDuration = 0.35f;
+
     public float CurrentSpeed { get; private set; }
     public float SpeedRatio { get; private set; }
     public float VerticalVelocity { get; private set; }
@@ -29,12 +33,16 @@ public class PlayerRotatorController : MonoBehaviour
     private int _pendingRotationDir;
 
     private float _rotationCooldownTimer;
+    private float _postRotationGraceTimer;
     private float _invulnerabilityTimer;
     private float _comboTimer;
     private int _comboCount;
 
     private float _lastHorizontalVelocity;
     private float _lastVerticalVelocity;
+
+    private Vector3 _lastSafePosition;
+    private float _fallReferenceY;
 
     private readonly List<Collider2D> _ignoredEnemyColliders = new List<Collider2D>();
 
@@ -54,6 +62,9 @@ public class PlayerRotatorController : MonoBehaviour
                 levelRoot = rootObj.transform;
             }
         }
+
+        _lastSafePosition = transform.position;
+        _fallReferenceY = transform.position.y;
 
         SetupEmbeddedInputActions();
     }
@@ -132,6 +143,11 @@ public class PlayerRotatorController : MonoBehaviour
             _rotationCooldownTimer -= Time.deltaTime;
         }
 
+        if (_postRotationGraceTimer > 0f)
+        {
+            _postRotationGraceTimer -= Time.deltaTime;
+        }
+
         if (_invulnerabilityTimer > 0f)
         {
             _invulnerabilityTimer -= Time.deltaTime;
@@ -161,6 +177,12 @@ public class PlayerRotatorController : MonoBehaviour
         float wallDamageSpeedRatio = cfg != null ? cfg.wallDamageSpeedRatio : 0.5f;
 
         UpdateGroundedState();
+
+        if (IsGrounded)
+        {
+            _lastSafePosition = transform.position;
+            _fallReferenceY = transform.position.y;
+        }
 
         if (_pendingRotationDir != 0)
         {
@@ -193,6 +215,9 @@ public class PlayerRotatorController : MonoBehaviour
 
         _rb.linearVelocity = vel;
 
+        CheckInfiniteFallRescue(cfg);
+
+        vel = _rb.linearVelocity;
         _lastHorizontalVelocity = vel.x;
         _lastVerticalVelocity = vel.y;
 
@@ -205,6 +230,34 @@ public class PlayerRotatorController : MonoBehaviour
         {
             IsDangerSpeed = dangerNow;
             cfg?.TriggerEnterDangerSpeed(IsDangerSpeed);
+        }
+    }
+
+    private void CheckInfiniteFallRescue(LevelDesignManager cfg)
+    {
+        if (IsGrounded) return;
+
+        if (transform.position.y > _fallReferenceY)
+        {
+            _fallReferenceY = transform.position.y;
+        }
+
+        if (_rb.linearVelocity.y < 0f)
+        {
+            float fallDistance = _fallReferenceY - transform.position.y;
+            if (fallDistance >= maxFallDistance)
+            {
+                float invulnDuration = cfg != null ? cfg.invulnerabilityDuration : 0.8f;
+                _invulnerabilityTimer = invulnDuration;
+
+                _rb.linearVelocity = Vector2.zero;
+                transform.position = _lastSafePosition;
+                _fallReferenceY = _lastSafePosition.y;
+                _lastVerticalVelocity = 0f;
+                Physics2D.SyncTransforms();
+
+                cfg?.TriggerFallDamage();
+            }
         }
     }
 
@@ -257,7 +310,9 @@ public class PlayerRotatorController : MonoBehaviour
         Physics2D.SyncTransforms();
         ResolveGroundOverlap();
 
+        _fallReferenceY = transform.position.y;
         _rotationCooldownTimer = cooldown;
+        _postRotationGraceTimer = postRotationGraceDuration;
         cfg?.TriggerRotate90(direction);
     }
 
@@ -323,7 +378,7 @@ public class PlayerRotatorController : MonoBehaviour
                     handledWall = true;
                     float impactSpeedX = Mathf.Abs(_lastHorizontalVelocity);
 
-                    if (impactSpeedX > maxSpeed * wallDamageSpeedRatio)
+                    if (_postRotationGraceTimer <= 0f && impactSpeedX > maxSpeed * wallDamageSpeedRatio)
                     {
                         if (_invulnerabilityTimer <= 0f)
                         {
@@ -342,7 +397,7 @@ public class PlayerRotatorController : MonoBehaviour
                     handledFloor = true;
                     float fallSpeed = -_lastVerticalVelocity;
 
-                    if (fallSpeed >= fallDamageSpeedThreshold)
+                    if (_postRotationGraceTimer <= 0f && fallSpeed >= fallDamageSpeedThreshold)
                     {
                         if (_invulnerabilityTimer <= 0f)
                         {
@@ -365,6 +420,7 @@ public class PlayerRotatorController : MonoBehaviour
                 Vector2 vel = _rb.linearVelocity;
                 vel.y = jumpForce * 0.7f;
                 _rb.linearVelocity = vel;
+                _fallReferenceY = transform.position.y;
 
                 _comboCount++;
                 _comboTimer = comboWindow;
@@ -422,8 +478,28 @@ public class PlayerRotatorController : MonoBehaviour
     {
         RestoreIgnoredEnemyCollisions();
 
+        if (levelRoot == null)
+        {
+            GameObject rootObj = GameObject.Find("LevelRoot");
+            if (rootObj != null)
+            {
+                levelRoot = rootObj.transform;
+            }
+        }
+
+        if (levelRoot != null)
+        {
+            levelRoot.rotation = Quaternion.identity;
+            levelRoot.position = Vector3.zero;
+        }
+
         transform.position = startPos;
+        transform.rotation = Quaternion.identity;
         _rb.linearVelocity = Vector2.zero;
+        Physics2D.SyncTransforms();
+
+        _lastSafePosition = startPos;
+        _fallReferenceY = startPos.y;
 
         CurrentRotationStep = 0;
         FacingDirection = 1;
@@ -437,6 +513,7 @@ public class PlayerRotatorController : MonoBehaviour
         _jumpRequested = false;
         _pendingRotationDir = 0;
         _rotationCooldownTimer = 0f;
+        _postRotationGraceTimer = 0f;
         _invulnerabilityTimer = 0f;
         _comboTimer = 0f;
         _comboCount = 0;

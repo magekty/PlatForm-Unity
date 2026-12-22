@@ -66,6 +66,8 @@ public class SpeedrunGameManager : MonoBehaviour
     private const string LeaderboardPrefsKey = "DimensionSpeedrun_Top5_V1";
     private const string NarrationMessage = "균열된 차원의 경계선... 중력을 비틀어 끝없는 심연을 돌파하라.";
 
+    private static bool _startNarrationImmediatelyOnLoad;
+
     private GameFlowState _flowState = GameFlowState.Title;
     private PlayerRotatorController _player;
 
@@ -83,6 +85,7 @@ public class SpeedrunGameManager : MonoBehaviour
     private int _lastCalculatedFinalScore;
     private bool _scoreSubmitted;
     private bool _subscribed;
+    private bool _hasStartedRunInCurrentScene;
 
     private Coroutine _narrationCoroutine;
 
@@ -124,7 +127,18 @@ public class SpeedrunGameManager : MonoBehaviour
         TrySubscribeEvents();
         InitializeSettingsUI();
         RefreshLeaderboardUI();
-        EnterTitleState();
+
+        if (_startNarrationImmediatelyOnLoad)
+        {
+            _startNarrationImmediatelyOnLoad = false;
+            ResetRunStateAndWorld();
+            _hasStartedRunInCurrentScene = true;
+            _narrationCoroutine = StartCoroutine(OpeningNarrationRoutine());
+        }
+        else
+        {
+            EnterTitleState();
+        }
     }
 
     private void OnDisable()
@@ -137,6 +151,7 @@ public class SpeedrunGameManager : MonoBehaviour
         {
             LevelDesignManager.Instance.OnWallCrash -= HandlePlayerDamage;
             LevelDesignManager.Instance.OnFallDamage -= HandlePlayerDamage;
+            LevelDesignManager.Instance.OnSideHitPenalty -= HandleSideHitPenalty;
             LevelDesignManager.Instance.OnEnemyStomp -= HandleEnemyStomp;
             LevelDesignManager.Instance.OnGoalReached -= HandleGoalReached;
             _subscribed = false;
@@ -156,6 +171,7 @@ public class SpeedrunGameManager : MonoBehaviour
         {
             LevelDesignManager.Instance.OnWallCrash += HandlePlayerDamage;
             LevelDesignManager.Instance.OnFallDamage += HandlePlayerDamage;
+            LevelDesignManager.Instance.OnSideHitPenalty += HandleSideHitPenalty;
             LevelDesignManager.Instance.OnEnemyStomp += HandleEnemyStomp;
             LevelDesignManager.Instance.OnGoalReached += HandleGoalReached;
             _subscribed = true;
@@ -257,11 +273,8 @@ public class SpeedrunGameManager : MonoBehaviour
         if (victoryPanel != null) victoryPanel.SetActive(victoryPanel == target);
     }
 
-    private void EnterTitleState()
+    private void ResetRunStateAndWorld()
     {
-        _flowState = GameFlowState.Title;
-        Time.timeScale = 0f;
-
         LevelDesignManager cfg = LevelDesignManager.Instance;
         _currentLives = cfg != null ? cfg.maxLives : 3;
         _elapsedTime = 0f;
@@ -269,6 +282,13 @@ public class SpeedrunGameManager : MonoBehaviour
         _comboTimer = 0f;
         _accumulatedComboScore = 0;
         _scoreSubmitted = false;
+
+        GameObject levelRootObj = GameObject.Find("LevelRoot");
+        if (levelRootObj != null)
+        {
+            levelRootObj.transform.rotation = Quaternion.identity;
+            levelRootObj.transform.position = Vector3.zero;
+        }
 
         if (_player == null)
         {
@@ -278,7 +298,14 @@ public class SpeedrunGameManager : MonoBehaviour
         {
             _player.ResetPlayerState(playerStartPos);
         }
+    }
 
+    private void EnterTitleState()
+    {
+        _flowState = GameFlowState.Title;
+        Time.timeScale = 0f;
+
+        ResetRunStateAndWorld();
         SetOnlyPanelActive(titlePanel);
     }
 
@@ -286,10 +313,22 @@ public class SpeedrunGameManager : MonoBehaviour
 
     public void OnClickStartGame()
     {
+        if (_hasStartedRunInCurrentScene)
+        {
+            // 이전 플레이에서 파괴되거나 이탈한 적 몬스터와 LevelRoot 상태를 완전히 복구하기 위해 씬 재로드 후 나레이션 진입
+            _startNarrationImmediatelyOnLoad = true;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            return;
+        }
+
         if (_narrationCoroutine != null)
         {
             StopCoroutine(_narrationCoroutine);
         }
+
+        ResetRunStateAndWorld();
+        _hasStartedRunInCurrentScene = true;
         _narrationCoroutine = StartCoroutine(OpeningNarrationRoutine());
     }
 
@@ -312,6 +351,16 @@ public class SpeedrunGameManager : MonoBehaviour
             StopCoroutine(_narrationCoroutine);
             _narrationCoroutine = null;
         }
+
+        if (_hasStartedRunInCurrentScene)
+        {
+            // 타이틀 복귀 시에도 지형 회전, 플레이어 좌표, 몬스터 스폰 상태가 완벽히 초기화된 씬으로 복귀
+            _startNarrationImmediatelyOnLoad = false;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            return;
+        }
+
         EnterTitleState();
     }
 
@@ -325,6 +374,7 @@ public class SpeedrunGameManager : MonoBehaviour
 
     public void OnClickRestartGame()
     {
+        _startNarrationImmediatelyOnLoad = false;
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
@@ -508,6 +558,15 @@ public class SpeedrunGameManager : MonoBehaviour
         }
     }
 
+    private void HandleSideHitPenalty()
+    {
+        if (_flowState != GameFlowState.Playing) return;
+
+        _currentCombo = 0;
+        _comboTimer = 0f;
+        UpdateHUD();
+    }
+
     private void HandleEnemyStomp(int combo)
     {
         if (_flowState != GameFlowState.Playing) return;
@@ -621,7 +680,7 @@ public class SpeedrunGameManager : MonoBehaviour
         ScoreBoardData board = LoadScoreBoard();
         if (board.entries.Count == 0)
         {
-            leaderboardListText.text = "기록된 스코어가 없습니다. 스테이지를 돌파하고 첫 기록을 남겨보세요!";
+            leaderboardListText.text = "기록된 스코어가 없습니다.스테이지를 돌파하고 첫 기록을 남겨보세요!";
             return;
         }
 

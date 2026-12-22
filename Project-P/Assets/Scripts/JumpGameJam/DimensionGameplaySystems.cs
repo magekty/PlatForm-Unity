@@ -8,7 +8,10 @@ public class DimensionEnemy : MonoBehaviour
     public float patrolRange = 3.5f;
 
     [Header("Ejection Settings")]
+    public float ejectActiveRadius = 26f;
     public float destroyDelayAfterRotate = 1.5f;
+
+    private static Transform _cachedPlayerTransform;
 
     private Rigidbody2D _rb;
     private Collider2D[] _colliders;
@@ -54,6 +57,19 @@ public class DimensionEnemy : MonoBehaviour
             LevelDesignManager.Instance.OnRotate90 += HandleRotate90;
             _subscribed = true;
         }
+    }
+
+    private static Transform GetPlayerTransform()
+    {
+        if (_cachedPlayerTransform == null)
+        {
+            PlayerRotatorController player = FindFirstObjectByType<PlayerRotatorController>();
+            if (player != null)
+            {
+                _cachedPlayerTransform = player.transform;
+            }
+        }
+        return _cachedPlayerTransform;
     }
 
     private void Update()
@@ -104,6 +120,17 @@ public class DimensionEnemy : MonoBehaviour
     private void HandleRotate90(int rotationDirection)
     {
         if (_isEjected || _isStomped || !gameObject.activeInHierarchy) return;
+
+        // 플레이어 시야 인접 반경 내에 있는 몬스터만 중력 이탈 연출을 실행하고, 원거리 후반부 몬스터는 지형에 유지
+        Transform playerTr = GetPlayerTransform();
+        if (playerTr != null)
+        {
+            float distToPlayer = Vector2.Distance(transform.position, playerTr.position);
+            if (distToPlayer > ejectActiveRadius)
+            {
+                return;
+            }
+        }
 
         _isEjected = true;
 
@@ -177,6 +204,7 @@ public class SpeedrunCameraController : MonoBehaviour
     public float positionSmoothSpeed = 10f;
     public float zoomSmoothSpeed = 6f;
     public float verticalOffset = 1.2f;
+    public float rotationVisualDuration = 0.25f;
 
     [Header("Dimension Theme Colors")]
     public Color[] rotationStepColors = new Color[]
@@ -191,14 +219,15 @@ public class SpeedrunCameraController : MonoBehaviour
     private PlayerRotatorController _playerController;
     private float _cameraZ;
 
-    // 회전 펀치(틸트) 상태
-    private float _currentTiltAngle;
-    private float _tiltVelocity;
+    // 90도 회전 시각 보간 상태
+    private float _visualRotationStartAngle;
+    private float _visualRotationElapsed;
+    private bool _isVisualRotating;
 
-    // 쉐이크 상태
+    // 임팩트 카메라 쉐이크 상태 (충돌/전투 이벤트 전용)
     private float _shakeTrauma;
-    private float _shakeDecay = 2.6f;
-    private float _maxShakeOffset = 0.65f;
+    private float _shakeDecay = 4.2f;
+    private float _maxShakeOffset = 0.55f;
     private bool _verticalBounceShake;
     private bool _subscribed;
 
@@ -230,6 +259,7 @@ public class SpeedrunCameraController : MonoBehaviour
             LevelDesignManager.Instance.OnRotate90 -= HandleRotate90;
             LevelDesignManager.Instance.OnWallCrash -= HandleHeavyImpact;
             LevelDesignManager.Instance.OnFallDamage -= HandleHeavyImpact;
+            LevelDesignManager.Instance.OnSideHitPenalty -= HandleSideHitImpact;
             LevelDesignManager.Instance.OnEnemyStomp -= HandleEnemyStomp;
             _subscribed = false;
         }
@@ -242,6 +272,7 @@ public class SpeedrunCameraController : MonoBehaviour
             LevelDesignManager.Instance.OnRotate90 += HandleRotate90;
             LevelDesignManager.Instance.OnWallCrash += HandleHeavyImpact;
             LevelDesignManager.Instance.OnFallDamage += HandleHeavyImpact;
+            LevelDesignManager.Instance.OnSideHitPenalty += HandleSideHitImpact;
             LevelDesignManager.Instance.OnEnemyStomp += HandleEnemyStomp;
             _subscribed = true;
         }
@@ -276,7 +307,6 @@ public class SpeedrunCameraController : MonoBehaviour
 
         float speedRatio = _playerController != null ? _playerController.SpeedRatio : 0f;
         int facingDir = _playerController != null ? _playerController.FacingDirection : 1;
-        bool isDanger = _playerController != null && _playerController.IsDangerSpeed;
         int rotStep = _playerController != null ? Mathf.Abs(_playerController.CurrentRotationStep) % 4 : 0;
 
         // 기법 1: 속도 연동 시야 (OrthoSize 줌 아웃 + 전방 Look-Ahead)
@@ -292,35 +322,38 @@ public class SpeedrunCameraController : MonoBehaviour
 
         Vector3 smoothedPos = Vector3.Lerp(transform.position, desiredPos, positionSmoothSpeed * Time.unscaledDeltaTime);
 
-        // 기법 2: 차원 전환 회전 반동 (0.15초 탄성 복귀)
-        _currentTiltAngle = Mathf.SmoothDamp(_currentTiltAngle, 0f, ref _tiltVelocity, 0.06f, Mathf.Infinity, Time.unscaledDeltaTime);
-        transform.rotation = Quaternion.Euler(0f, 0f, _currentTiltAngle);
-
-        // 기법 3: 상황별 카메라 쉐이크
-        Vector3 shakeOffset = Vector3.zero;
-        if (shakeEnabled)
+        // 기법 2: 90도 회전 시각 연출 (지형 물리 즉시 회전 후 반대 ±90°에서 0.25초 동안 0°로 부드럽게 복귀)
+        float currentCameraAngleZ = 0f;
+        if (_isVisualRotating)
         {
-            if (_shakeTrauma > 0f)
-            {
-                float shakeAmount = _shakeTrauma * _shakeTrauma * _maxShakeOffset;
-                float seed = Time.unscaledTime * 38f;
-                float offsetX = _verticalBounceShake ? 0f : (Mathf.PerlinNoise(seed, 0f) * 2f - 1f) * shakeAmount;
-                float offsetY = (Mathf.PerlinNoise(0f, seed) * 2f - 1f) * shakeAmount;
-                shakeOffset += new Vector3(offsetX, offsetY, 0f);
+            float duration = Mathf.Max(0.05f, rotationVisualDuration);
+            _visualRotationElapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(_visualRotationElapsed / duration);
+            float easedT = 1f - Mathf.Pow(1f - t, 3f);
+            currentCameraAngleZ = Mathf.Lerp(_visualRotationStartAngle, 0f, easedT);
 
-                _shakeTrauma = Mathf.Max(0f, _shakeTrauma - _shakeDecay * Time.unscaledDeltaTime);
-                if (_shakeTrauma <= 0f)
-                {
-                    _verticalBounceShake = false;
-                }
+            if (t >= 1f)
+            {
+                _isVisualRotating = false;
+                currentCameraAngleZ = 0f;
             }
+        }
+        transform.rotation = Quaternion.Euler(0f, 0f, currentCameraAngleZ);
 
-            if (isDanger)
+        // 기법 3: 충돌/전투 이벤트 순간 짧은 임팩트 카메라 쉐이크 (지속 진동 제거)
+        Vector3 shakeOffset = Vector3.zero;
+        if (shakeEnabled && _shakeTrauma > 0f)
+        {
+            float shakeAmount = _shakeTrauma * _shakeTrauma * _maxShakeOffset;
+            float seed = Time.unscaledTime * 42f;
+            float offsetX = _verticalBounceShake ? 0f : (Mathf.PerlinNoise(seed, 0f) * 2f - 1f) * shakeAmount;
+            float offsetY = (Mathf.PerlinNoise(0f, seed) * 2f - 1f) * shakeAmount;
+            shakeOffset = new Vector3(offsetX, offsetY, 0f);
+
+            _shakeTrauma = Mathf.Max(0f, _shakeTrauma - _shakeDecay * Time.unscaledDeltaTime);
+            if (_shakeTrauma <= 0f)
             {
-                float microSeed = Time.unscaledTime * 55f;
-                float microX = (Mathf.PerlinNoise(microSeed, 1.7f) * 2f - 1f) * 0.08f;
-                float microY = (Mathf.PerlinNoise(2.3f, microSeed) * 2f - 1f) * 0.08f;
-                shakeOffset += new Vector3(microX, microY, 0f);
+                _verticalBounceShake = false;
             }
         }
 
@@ -361,15 +394,26 @@ public class SpeedrunCameraController : MonoBehaviour
 
     private void HandleRotate90(int direction)
     {
-        float tilt = LevelDesignManager.Instance != null ? LevelDesignManager.Instance.rotationTiltAngle : 2.5f;
-        _currentTiltAngle = direction * tilt;
-        _tiltVelocity = 0f;
+        float currentRemainingAngle = _isVisualRotating
+            ? Mathf.Lerp(_visualRotationStartAngle, 0f, 1f - Mathf.Pow(1f - Mathf.Clamp01(_visualRotationElapsed / Mathf.Max(0.05f, rotationVisualDuration)), 3f))
+            : 0f;
+
+        float oppositeCounterAngle = direction < 0 ? 90f : -90f;
+        _visualRotationStartAngle = currentRemainingAngle + oppositeCounterAngle;
+        _visualRotationElapsed = 0f;
+        _isVisualRotating = true;
     }
 
     private void HandleHeavyImpact()
     {
         _verticalBounceShake = false;
         _shakeTrauma = 0.85f;
+    }
+
+    private void HandleSideHitImpact()
+    {
+        _verticalBounceShake = false;
+        _shakeTrauma = Mathf.Max(_shakeTrauma, 0.65f);
     }
 
     private void HandleEnemyStomp(int combo)

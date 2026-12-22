@@ -5,54 +5,56 @@ public class LevelDesignManager : MonoBehaviour
 {
     public static LevelDesignManager Instance { get; private set; }
 
-    [Header("Movement & Rotation")]
+    [Header("Movement & Acceleration")]
     public float maxSpeed = 18f;
     public float acceleration = 24f;
     public float deceleration = 16f;
     public float jumpForce = 13.5f;
-    public float rotationSpeedRetention = 0.75f;
+
+    [Header("90-Degree Rotation")]
+    [Range(0.1f, 1f)] public float rotationSpeedRetention = 0.75f;
     public float rotationCooldown = 0.15f;
 
-    [Header("Damage & Combat")]
-    public int maxLives = 3;
-    public float wallDamageSpeedRatio = 0.5f;
+    [Header("Damage & Combat Rules")]
+    [Range(0.1f, 1f)] public float wallDamageSpeedRatio = 0.5f;
     public float fallDamageSpeedThreshold = 20f;
     public float stompAngleThreshold = 60f;
-    public float sideHitSpeedMultiplier = 0.4f;
+    [Range(0.1f, 1f)] public float sideHitSpeedMultiplier = 0.4f;
     public float invulnerabilityDuration = 0.8f;
-
-    [Header("Score & Combo")]
     public float comboWindowSeconds = 4.0f;
-    public int baseTimeScore = 10000;
-    public int timePenaltyPerSecond = 25;
+
+    [Header("Lives & Scoring")]
+    public int maxLives = 3;
     public int stompBasePoints = 200;
+    public int baseTimeScore = 20000;
+    public int timePenaltyPerSecond = 25;
     public int lifeBonusPoints = 1000;
 
-    [Header("Level Generation")]
-    public int segmentCount = 38;
-    public int randomSeed = 12345;
-    public float chunkLength = 28f;
-
-    [Header("Camera & Juice Settings")]
+    [Header("Camera & Juice")]
     public float baseOrthoSize = 11f;
     public float maxSpeedOrthoSize = 15f;
+    [Range(0.7f, 1.4f)] public float cameraZoomMultiplier = 1.0f;
     public float lookAheadDistance = 6f;
-    public float rotationTiltAngle = 2.5f;
     public bool enableScreenShake = true;
-    public float cameraZoomMultiplier = 1.0f;
 
-    [Header("Debug F4 Options")]
+    [Header("Procedural Level Generation (Double Length Target)")]
+    public int segmentCount = 100;
+    public int randomSeed = 12345;
+    public float chunkLength = 36f;
+
+    [Header("Debug Overlay (F4)")]
     public bool debugModeActive = false;
     public bool showVelocityStats = true;
     public bool showCollisionRays = true;
     public bool showStompCone = true;
 
+    // Gameplay Events
     public event Action<int> OnRotate90;
+    public event Action<bool> OnEnterDangerSpeed;
     public event Action OnWallCrash;
     public event Action OnFallDamage;
     public event Action<int> OnEnemyStomp;
     public event Action OnSideHitPenalty;
-    public event Action<bool> OnEnterDangerSpeed;
     public event Action OnGoalReached;
 
     private void Awake()
@@ -65,38 +67,11 @@ public class LevelDesignManager : MonoBehaviour
         Instance = this;
     }
 
-    public void TriggerRotate90(int direction)
-    {
-        OnRotate90?.Invoke(direction);
-    }
-
-    public void TriggerWallCrash()
-    {
-        OnWallCrash?.Invoke();
-    }
-
-    public void TriggerFallDamage()
-    {
-        OnFallDamage?.Invoke();
-    }
-
-    public void TriggerEnemyStomp(int currentCombo)
-    {
-        OnEnemyStomp?.Invoke(currentCombo);
-    }
-
-    public void TriggerSideHitPenalty()
-    {
-        OnSideHitPenalty?.Invoke();
-    }
-
-    public void TriggerEnterDangerSpeed(bool isDanger)
-    {
-        OnEnterDangerSpeed?.Invoke(isDanger);
-    }
-
-    public void TriggerGoalReached()
-    {
-        OnGoalReached?.Invoke();
-    }
+    public void TriggerRotate90(int direction) => OnRotate90?.Invoke(direction);
+    public void TriggerEnterDangerSpeed(bool isDanger) => OnEnterDangerSpeed?.Invoke(isDanger);
+    public void TriggerWallCrash() => OnWallCrash?.Invoke();
+    public void TriggerFallDamage() => OnFallDamage?.Invoke();
+    public void TriggerEnemyStomp(int combo) => OnEnemyStomp?.Invoke(combo);
+    public void TriggerSideHitPenalty() => OnSideHitPenalty?.Invoke();
+    public void TriggerGoalReached() => OnGoalReached?.Invoke();
 }
