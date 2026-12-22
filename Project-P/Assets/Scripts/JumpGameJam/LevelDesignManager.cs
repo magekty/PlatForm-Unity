@@ -11,8 +11,14 @@ public class LevelDesignManager : MonoBehaviour
     public float deceleration = 16f;
     public float jumpForce = 13.5f;
 
+    [Header("Stomp Overdrive Boost")]
+    public float stompOverdriveMaxSpeed = 24f;
+    public float stompSpeedBoost = 3.5f;
+    public float stompOverdriveDuration = 3.5f;
+    public float stompAccelerationMultiplier = 1.35f;
+
     [Header("90-Degree Rotation")]
-    [Range(0.1f, 1f)] public float rotationSpeedRetention = 0.75f;
+    [Range(0.1f, 1f)] public float rotationSpeedRetention = 0.78f;
     public float rotationCooldown = 0.15f;
 
     [Header("Damage & Combat Rules")]
@@ -48,7 +54,6 @@ public class LevelDesignManager : MonoBehaviour
     public bool showCollisionRays = true;
     public bool showStompCone = true;
 
-    // Gameplay Events
     public event Action<int> OnRotate90;
     public event Action<bool> OnEnterDangerSpeed;
     public event Action OnWallCrash;

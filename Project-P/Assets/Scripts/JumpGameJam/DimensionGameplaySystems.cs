@@ -6,9 +6,12 @@ public class DimensionEnemy : MonoBehaviour
     [Header("Patrol Settings")]
     public float patrolSpeed = 2.2f;
     public float patrolRange = 3.5f;
+    public bool isAerialHover = false;
+    public float hoverAmplitude = 0.22f;
+    public float hoverFrequency = 3.2f;
 
     [Header("Ejection Settings")]
-    public float ejectActiveRadius = 26f;
+    public float ejectActiveRadius = 28f;
     public float destroyDelayAfterRotate = 1.5f;
 
     private static Transform _cachedPlayerTransform;
@@ -17,6 +20,7 @@ public class DimensionEnemy : MonoBehaviour
     private Collider2D[] _colliders;
     private Vector3 _startLocalPos;
     private int _patrolDir = 1;
+    private float _hoverPhase;
     private bool _isEjected;
     private bool _isStomped;
     private Vector2 _ejectVelocity;
@@ -28,6 +32,7 @@ public class DimensionEnemy : MonoBehaviour
         _rb = GetComponent<Rigidbody2D>();
         _colliders = GetComponentsInChildren<Collider2D>(true);
         _startLocalPos = transform.localPosition;
+        _hoverPhase = Random.Range(0f, Mathf.PI * 2f);
     }
 
     private void OnEnable()
@@ -87,7 +92,6 @@ public class DimensionEnemy : MonoBehaviour
             return;
         }
 
-        // 평지 구간 좌우 순찰 이동 (LevelRoot 로컬 기준)
         Vector3 localPos = transform.localPosition;
         localPos.x += _patrolDir * patrolSpeed * Time.deltaTime;
 
@@ -103,6 +107,11 @@ public class DimensionEnemy : MonoBehaviour
         {
             localPos.x = minX;
             _patrolDir = 1;
+        }
+
+        if (isAerialHover)
+        {
+            localPos.y = _startLocalPos.y + Mathf.Sin(Time.time * hoverFrequency + _hoverPhase) * hoverAmplitude;
         }
 
         transform.localPosition = localPos;
@@ -121,7 +130,6 @@ public class DimensionEnemy : MonoBehaviour
     {
         if (_isEjected || _isStomped || !gameObject.activeInHierarchy) return;
 
-        // 플레이어 시야 인접 반경 내에 있는 몬스터만 중력 이탈 연출을 실행하고, 원거리 후반부 몬스터는 지형에 유지
         Transform playerTr = GetPlayerTransform();
         if (playerTr != null)
         {
@@ -134,11 +142,9 @@ public class DimensionEnemy : MonoBehaviour
 
         _isEjected = true;
 
-        // 부모(LevelRoot)에서 즉시 분리 및 콜라이더 비활성화
         transform.SetParent(null, true);
         DisableAllColliders();
 
-        // 회전 방향에 따른 바뀐 중력 방향(좌/우/하단 대각선)으로 튕겨 나감
         float horizontalSign = rotationDirection < 0 ? 1f : -1f;
         float randomSpread = Random.Range(0.85f, 1.25f);
         _ejectVelocity = new Vector2(horizontalSign * 8.5f * randomSpread, -9.5f * randomSpread);
@@ -219,12 +225,10 @@ public class SpeedrunCameraController : MonoBehaviour
     private PlayerRotatorController _playerController;
     private float _cameraZ;
 
-    // 90도 회전 시각 보간 상태
     private float _visualRotationStartAngle;
     private float _visualRotationElapsed;
     private bool _isVisualRotating;
 
-    // 임팩트 카메라 쉐이크 상태 (충돌/전투 이벤트 전용)
     private float _shakeTrauma;
     private float _shakeDecay = 4.2f;
     private float _maxShakeOffset = 0.55f;
@@ -305,15 +309,18 @@ public class SpeedrunCameraController : MonoBehaviour
         float lookAheadDist = cfg != null ? cfg.lookAheadDistance : 6f;
         bool shakeEnabled = cfg != null ? cfg.enableScreenShake : true;
 
-        float speedRatio = _playerController != null ? _playerController.SpeedRatio : 0f;
+        float baseMaxSpd = cfg != null ? cfg.maxSpeed : 18f;
+        float currentSpd = _playerController != null ? _playerController.CurrentSpeed : 0f;
+        float extendedSpeedRatio = baseMaxSpd > 0f ? Mathf.Clamp(currentSpd / baseMaxSpd, 0f, 1.35f) : 0f;
+
         int facingDir = _playerController != null ? _playerController.FacingDirection : 1;
         int rotStep = _playerController != null ? Mathf.Abs(_playerController.CurrentRotationStep) % 4 : 0;
 
-        // 기법 1: 속도 연동 시야 (OrthoSize 줌 아웃 + 전방 Look-Ahead)
-        float targetOrtho = Mathf.Lerp(baseOrtho * zoomMult, maxOrtho * zoomMult, speedRatio);
+        float targetOrtho = Mathf.Lerp(baseOrtho * zoomMult, maxOrtho * zoomMult, Mathf.Clamp01(extendedSpeedRatio))
+                            + Mathf.Max(0f, extendedSpeedRatio - 1f) * 3.5f * zoomMult;
         _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, targetOrtho, zoomSmoothSpeed * Time.unscaledDeltaTime);
 
-        float forwardOffset = facingDir * lookAheadDist * speedRatio;
+        float forwardOffset = facingDir * lookAheadDist * extendedSpeedRatio;
         Vector3 desiredPos = new Vector3(
             targetPlayer.position.x + forwardOffset,
             targetPlayer.position.y + verticalOffset,
@@ -322,7 +329,6 @@ public class SpeedrunCameraController : MonoBehaviour
 
         Vector3 smoothedPos = Vector3.Lerp(transform.position, desiredPos, positionSmoothSpeed * Time.unscaledDeltaTime);
 
-        // 기법 2: 90도 회전 시각 연출 (지형 물리 즉시 회전 후 반대 ±90°에서 0.25초 동안 0°로 부드럽게 복귀)
         float currentCameraAngleZ = 0f;
         if (_isVisualRotating)
         {
@@ -340,7 +346,6 @@ public class SpeedrunCameraController : MonoBehaviour
         }
         transform.rotation = Quaternion.Euler(0f, 0f, currentCameraAngleZ);
 
-        // 기법 3: 충돌/전투 이벤트 순간 짧은 임팩트 카메라 쉐이크 (지속 진동 제거)
         Vector3 shakeOffset = Vector3.zero;
         if (shakeEnabled && _shakeTrauma > 0f)
         {
@@ -359,7 +364,6 @@ public class SpeedrunCameraController : MonoBehaviour
 
         transform.position = smoothedPos + shakeOffset;
 
-        // 4개 회전 상태별 배경 전환
         UpdateBackgroundTheme(rotStep);
     }
 

@@ -35,6 +35,7 @@ public class PlayerRotatorController : MonoBehaviour
     private float _rotationCooldownTimer;
     private float _postRotationGraceTimer;
     private float _invulnerabilityTimer;
+    private float _overdriveTimer;
     private float _comboTimer;
     private int _comboCount;
 
@@ -148,6 +149,11 @@ public class PlayerRotatorController : MonoBehaviour
             _postRotationGraceTimer -= Time.deltaTime;
         }
 
+        if (_overdriveTimer > 0f)
+        {
+            _overdriveTimer -= Time.deltaTime;
+        }
+
         if (_invulnerabilityTimer > 0f)
         {
             _invulnerabilityTimer -= Time.deltaTime;
@@ -170,11 +176,17 @@ public class PlayerRotatorController : MonoBehaviour
     private void FixedUpdate()
     {
         LevelDesignManager cfg = LevelDesignManager.Instance;
-        float maxSpeed = cfg != null ? cfg.maxSpeed : 18f;
+        float baseMaxSpeed = cfg != null ? cfg.maxSpeed : 18f;
+        float overdriveMaxSpeed = cfg != null ? cfg.stompOverdriveMaxSpeed : 24f;
         float acceleration = cfg != null ? cfg.acceleration : 24f;
+        float overdriveAccelMult = cfg != null ? cfg.stompAccelerationMultiplier : 1.35f;
         float deceleration = cfg != null ? cfg.deceleration : 16f;
         float jumpForce = cfg != null ? cfg.jumpForce : 13.5f;
         float wallDamageSpeedRatio = cfg != null ? cfg.wallDamageSpeedRatio : 0.5f;
+
+        bool isOverdrive = _overdriveTimer > 0f;
+        float activeMaxSpeed = isOverdrive ? Mathf.Max(baseMaxSpeed, overdriveMaxSpeed) : baseMaxSpeed;
+        float activeAcceleration = isOverdrive ? acceleration * overdriveAccelMult : acceleration;
 
         UpdateGroundedState();
 
@@ -195,8 +207,11 @@ public class PlayerRotatorController : MonoBehaviour
         if (Mathf.Abs(_moveInput) > 0.01f)
         {
             FacingDirection = _moveInput > 0f ? 1 : -1;
-            float targetSpeed = _moveInput * maxSpeed;
-            vel.x = Mathf.MoveTowards(vel.x, targetSpeed, acceleration * Time.fixedDeltaTime);
+            float targetSpeed = _moveInput * activeMaxSpeed;
+            float stepRate = (Mathf.Abs(vel.x) > activeMaxSpeed && Mathf.Sign(vel.x) == Mathf.Sign(targetSpeed))
+                ? deceleration * 0.45f
+                : activeAcceleration;
+            vel.x = Mathf.MoveTowards(vel.x, targetSpeed, stepRate * Time.fixedDeltaTime);
         }
         else
         {
@@ -222,7 +237,7 @@ public class PlayerRotatorController : MonoBehaviour
         _lastVerticalVelocity = vel.y;
 
         CurrentSpeed = Mathf.Abs(vel.x);
-        SpeedRatio = maxSpeed > 0f ? Mathf.Clamp01(CurrentSpeed / maxSpeed) : 0f;
+        SpeedRatio = baseMaxSpeed > 0f ? Mathf.Clamp01(CurrentSpeed / baseMaxSpeed) : 0f;
         VerticalVelocity = vel.y;
 
         bool dangerNow = SpeedRatio > wallDamageSpeedRatio;
@@ -249,6 +264,7 @@ public class PlayerRotatorController : MonoBehaviour
             {
                 float invulnDuration = cfg != null ? cfg.invulnerabilityDuration : 0.8f;
                 _invulnerabilityTimer = invulnDuration;
+                _overdriveTimer = 0f;
 
                 _rb.linearVelocity = Vector2.zero;
                 transform.position = _lastSafePosition;
@@ -288,7 +304,7 @@ public class PlayerRotatorController : MonoBehaviour
         if (levelRoot == null) return;
 
         LevelDesignManager cfg = LevelDesignManager.Instance;
-        float retention = cfg != null ? cfg.rotationSpeedRetention : 0.75f;
+        float retention = cfg != null ? cfg.rotationSpeedRetention : 0.78f;
         float cooldown = cfg != null ? cfg.rotationCooldown : 0.15f;
 
         float angle = direction < 0 ? -90f : 90f;
@@ -355,7 +371,10 @@ public class PlayerRotatorController : MonoBehaviour
     private void OnCollisionEnter2D(Collision2D collision)
     {
         LevelDesignManager cfg = LevelDesignManager.Instance;
-        float maxSpeed = cfg != null ? cfg.maxSpeed : 18f;
+        float baseMaxSpeed = cfg != null ? cfg.maxSpeed : 18f;
+        float overdriveMaxSpeed = cfg != null ? cfg.stompOverdriveMaxSpeed : 24f;
+        float stompSpeedBoost = cfg != null ? cfg.stompSpeedBoost : 3.5f;
+        float stompOverdriveDuration = cfg != null ? cfg.stompOverdriveDuration : 3.5f;
         float wallDamageSpeedRatio = cfg != null ? cfg.wallDamageSpeedRatio : 0.5f;
         float fallDamageSpeedThreshold = cfg != null ? cfg.fallDamageSpeedThreshold : 20f;
         float stompAngleThreshold = cfg != null ? cfg.stompAngleThreshold : 60f;
@@ -378,11 +397,12 @@ public class PlayerRotatorController : MonoBehaviour
                     handledWall = true;
                     float impactSpeedX = Mathf.Abs(_lastHorizontalVelocity);
 
-                    if (_postRotationGraceTimer <= 0f && impactSpeedX > maxSpeed * wallDamageSpeedRatio)
+                    if (_postRotationGraceTimer <= 0f && impactSpeedX > baseMaxSpeed * wallDamageSpeedRatio)
                     {
                         if (_invulnerabilityTimer <= 0f)
                         {
                             _invulnerabilityTimer = invulnDuration;
+                            _overdriveTimer = 0f;
                             cfg?.TriggerWallCrash();
                         }
                     }
@@ -402,6 +422,7 @@ public class PlayerRotatorController : MonoBehaviour
                         if (_invulnerabilityTimer <= 0f)
                         {
                             _invulnerabilityTimer = invulnDuration;
+                            _overdriveTimer = 0f;
                             cfg?.TriggerFallDamage();
                         }
                     }
@@ -417,8 +438,16 @@ public class PlayerRotatorController : MonoBehaviour
             {
                 collision.gameObject.SendMessage("OnStomped", SendMessageOptions.DontRequireReceiver);
 
+                _overdriveTimer = stompOverdriveDuration;
+
+                float currentHoriz = Mathf.Abs(_rb.linearVelocity.x);
+                int boostDir = Mathf.Abs(_moveInput) > 0.01f ? (_moveInput > 0f ? 1 : -1) : FacingDirection;
+                FacingDirection = boostDir;
+                float boostedHoriz = Mathf.Min(Mathf.Max(baseMaxSpeed, overdriveMaxSpeed), currentHoriz + stompSpeedBoost);
+
                 Vector2 vel = _rb.linearVelocity;
-                vel.y = jumpForce * 0.7f;
+                vel.x = boostDir * boostedHoriz;
+                vel.y = jumpForce * 0.75f;
                 _rb.linearVelocity = vel;
                 _fallReferenceY = transform.position.y;
 
@@ -430,6 +459,7 @@ public class PlayerRotatorController : MonoBehaviour
             {
                 if (_invulnerabilityTimer <= 0f)
                 {
+                    _overdriveTimer = 0f;
                     Vector2 vel = _rb.linearVelocity;
                     vel.x *= sideHitSpeedMultiplier;
                     _rb.linearVelocity = vel;
@@ -515,6 +545,7 @@ public class PlayerRotatorController : MonoBehaviour
         _rotationCooldownTimer = 0f;
         _postRotationGraceTimer = 0f;
         _invulnerabilityTimer = 0f;
+        _overdriveTimer = 0f;
         _comboTimer = 0f;
         _comboCount = 0;
         _lastHorizontalVelocity = 0f;

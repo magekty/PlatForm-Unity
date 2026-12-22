@@ -7,7 +7,14 @@ public static class SpeedrunLevelEditor
 {
     private const string SpriteFolder = "Assets/GeneratedSprites";
     private const string SpriteAssetPath = "Assets/GeneratedSprites/WhiteSquare.png";
-    private const float CornerSafeMargin = 6.0f;
+    private const float CornerSafeMargin = 7.0f;
+
+    private enum EnemyVariant
+    {
+        StandardGround,
+        WideGround,
+        AerialJumpPeak
+    }
 
     [MenuItem("Tools/Generate 90-Degree Speedrun Level")]
     public static void GenerateSpeedrunLevel()
@@ -16,13 +23,11 @@ public static class SpeedrunLevelEditor
         EnsureTagExists("Enemy");
         EnsureTagExists("Goal");
 
-        // 1. 기존 오브젝트 중복 생성 원천 차단
         DestroyExistingByName("GameSystemRoot");
         DestroyExistingByName("LevelRoot");
         DestroyExistingByName("Player");
         DestroyExistingByName("BackgroundRoot");
 
-        // 2. GameSystemRoot 생성 및 매니저 부착
         GameObject gameSystemRoot = new GameObject("GameSystemRoot");
         LevelDesignManager levelDesign = gameSystemRoot.AddComponent<LevelDesignManager>();
         SpeedrunGameManager gameManager = gameSystemRoot.AddComponent<SpeedrunGameManager>();
@@ -48,7 +53,6 @@ public static class SpeedrunLevelEditor
             return;
         }
 
-        // 3. Main Camera 설정 및 4개 배경 레이어 슬롯 조립
         Camera mainCam = Camera.main;
         if (mainCam == null)
         {
@@ -75,10 +79,10 @@ public static class SpeedrunLevelEditor
 
         Color[] layerColors = new Color[]
         {
-            new Color(0.07f, 0.10f, 0.19f, 1f), // 0°: 짙은 남색
-            new Color(0.16f, 0.08f, 0.24f, 1f), // 90°: 보라색
-            new Color(0.06f, 0.18f, 0.21f, 1f), // 180°: 청록색
-            new Color(0.22f, 0.09f, 0.11f, 1f)  // 270°: 적갈색
+            new Color(0.07f, 0.10f, 0.19f, 1f),
+            new Color(0.16f, 0.08f, 0.24f, 1f),
+            new Color(0.06f, 0.18f, 0.21f, 1f),
+            new Color(0.22f, 0.09f, 0.11f, 1f)
         };
 
         SpriteRenderer[] bgRenderers = new SpriteRenderer[4];
@@ -98,14 +102,12 @@ public static class SpeedrunLevelEditor
         camController.backgroundLayers = bgRenderers;
         camController.rotationStepColors = layerColors;
 
-        // 4. LevelRoot 및 확장형 수학적 모듈 청크 생성 (2배 길이 코스)
         GameObject levelRootObj = new GameObject("LevelRoot");
         levelRootObj.transform.position = Vector3.zero;
         levelRootObj.transform.rotation = Quaternion.identity;
 
         BuildProceduralLevel(levelRootObj.transform, levelDesign, whiteSprite);
 
-        // 5. Player 생성 및 물리/컨트롤러 연결
         GameObject playerObj = new GameObject("Player");
         playerObj.transform.position = new Vector3(0f, 1.5f, 0f);
         playerObj.transform.localScale = Vector3.one;
@@ -129,7 +131,6 @@ public static class SpeedrunLevelEditor
         camController.targetPlayer = playerObj.transform;
         gameManager.playerStartPos = new Vector3(0f, 1.5f, 0f);
 
-        // 6. uGUI 캔버스 및 버튼 이벤트 자동 조립
         SpeedrunUIBuilder.BuildAllUI(gameManager);
 
         EditorUtility.SetDirty(gameSystemRoot);
@@ -151,10 +152,10 @@ public static class SpeedrunLevelEditor
     private static void BuildProceduralLevel(Transform levelRoot, LevelDesignManager cfg, Sprite whiteSprite)
     {
         int totalSegments = Mathf.Max(5, cfg.segmentCount);
-        float baseChunkLen = Mathf.Max(28f, cfg.chunkLength);
+        float baseChunkLen = Mathf.Max(30f, cfg.chunkLength);
         System.Random rng = new System.Random(cfg.randomSeed);
 
-        // 시작 위치 뒤쪽 안전 벽 생성 (낙사 방지)
+        // 시작 위치 뒤쪽 안전 벽 생성
         CreateGroundBlock(levelRoot, "StartBackWall", new Vector2(-6.5f, 4f), new Vector2(1f, 10f), 0f, whiteSprite);
         CreateGroundBlock(levelRoot, "StartLeadFloor", new Vector2(-3f, -0.5f), new Vector2(6f, 1f), 0f, whiteSprite);
 
@@ -162,7 +163,10 @@ public static class SpeedrunLevelEditor
         Vector2 forward = Vector2.right;
         Vector2 up = Vector2.up;
 
-        int consecutiveTurnChunks = 0;
+        // 진행 방향 단계 추적: 0 = 우측(수평), +1 = 상단(수직 상승), -1 = 하단(수직 하강)
+        // 180도 역주행(-2 또는 +2)을 원천 차단하여 벽 겹침 및 반대 벽 몬스터 생성 버그 방지
+        int netTurnStep = 0;
+        int straightRunAfterTurn = 2;
 
         for (int i = 0; i < totalSegments; i++)
         {
@@ -172,44 +176,46 @@ public static class SpeedrunLevelEditor
             {
                 chunkType = 0;
             }
-            else if (i == totalSegments - 1)
+            else if (i >= totalSegments - 2)
             {
-                chunkType = rng.NextDouble() < 0.5 ? 0 : 3;
+                // 결승선 직전 2구간은 긴 직선 전투/콤보 청크로 속도감 있게 마무리
+                chunkType = (i == totalSegments - 1) ? 3 : 0;
             }
-            else if (consecutiveTurnChunks >= 2)
+            else if (straightRunAfterTurn < 2)
             {
-                // 벽/절벽 청크가 최대 2번 연속된 후에는 반드시 전투/콤보 청크(A 또는 D) 강제 배치
+                // 회전 직후에는 반드시 최소 2개의 긴 직진/전투 청크를 배치해 충분히 멀리 질주할 수 있게 구성
                 chunkType = rng.NextDouble() < 0.55 ? 0 : 3;
             }
             else
             {
-                // 전투/콤보 청크(A, D) 58% / 수직 벽·절벽 청크(B, C) 42%
                 double roll = rng.NextDouble();
                 if (roll < 0.34)
                 {
-                    chunkType = 0; // 청크 A: 긴 직선 가속 + 순찰 (1~2마리)
+                    chunkType = 0; // 청크 A: 긴 직선 가속 + 다양한 크기의 몬스터 순찰
                 }
-                else if (roll < 0.58)
+                else if (roll < 0.60)
                 {
-                    chunkType = 3; // 청크 D: 긴 직선 + 3연속 머리 밟기 체인
+                    chunkType = 3; // 청크 D: 긴 직선 + 점프 높이 연계 연속 밟기 체인
                 }
-                else if (roll < 0.79)
+                else if (roll < 0.80)
                 {
-                    chunkType = 1; // 청크 B: 수직 벽 돌파 ↑
+                    // 현재 상단(+1) 방향으로 올라가는 중이면 다시 위로 꺾지 않고 하단(-1, 즉 수평 복귀)으로 전환
+                    chunkType = (netTurnStep >= 1) ? 2 : 1;
                 }
                 else
                 {
-                    chunkType = 2; // 청크 C: 절벽 낙하 ↓
+                    // 현재 하단(-1) 방향으로 내려가는 중이면 다시 아래로 꺾지 않고 상단(+1, 즉 수평 복귀)으로 전환
+                    chunkType = (netTurnStep <= -1) ? 1 : 2;
                 }
             }
 
             if (chunkType == 1 || chunkType == 2)
             {
-                consecutiveTurnChunks++;
+                straightRunAfterTurn = 0;
             }
             else
             {
-                consecutiveTurnChunks = 0;
+                straightRunAfterTurn++;
             }
 
             float angleDeg = Mathf.Atan2(forward.y, forward.x) * Mathf.Rad2Deg;
@@ -220,9 +226,9 @@ public static class SpeedrunLevelEditor
 
             switch (chunkType)
             {
-                case 0: // 청크 A: 긴 직선 가속 + 몬스터 순찰 (1~2마리)
+                case 0: // 청크 A: 긴 직선 가속 + 다양한 크기·높이의 몬스터 순찰 (1~2마리)
                 {
-                    float straightLen = baseChunkLen * 1.25f;
+                    float straightLen = baseChunkLen * 1.35f;
                     float safeMinX = CornerSafeMargin;
                     float safeMaxX = straightLen - CornerSafeMargin;
 
@@ -232,30 +238,31 @@ public static class SpeedrunLevelEditor
                     if (enemyCount == 1)
                     {
                         float centerX = straightLen * 0.5f;
-                        float maxAllowedRange = Mathf.Max(0.5f, (safeMaxX - safeMinX) * 0.38f);
-                        float patrolRange = Mathf.Min(3.8f, maxAllowedRange);
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(centerX, 0.5f), patrolRange, whiteSprite);
+                        EnemyVariant variant = (i == 0) ? EnemyVariant.WideGround : PickRandomVariant(rng);
+                        float maxAllowedRange = Mathf.Max(0.8f, (safeMaxX - safeMinX) * 0.35f);
+                        SpawnEnemyVariant(chunkObj.transform, "Enemy_Patrol_1", centerX, maxAllowedRange, variant, whiteSprite);
                     }
                     else
                     {
                         float span = safeMaxX - safeMinX;
                         float pos1 = safeMinX + span * 0.25f;
                         float pos2 = safeMinX + span * 0.75f;
-                        float maxAllowedRange = Mathf.Max(0.5f, span * 0.18f);
-                        float patrolRange = Mathf.Min(2.8f, maxAllowedRange);
+                        float maxAllowedRange = Mathf.Max(0.6f, span * 0.16f);
 
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_1", new Vector2(pos1, 0.5f), patrolRange, whiteSprite);
-                        SpawnEnemy(chunkObj.transform, "Enemy_Patrol_2", new Vector2(pos2, 0.5f), patrolRange, whiteSprite);
+                        EnemyVariant v1 = PickRandomVariant(rng);
+                        EnemyVariant v2 = PickRandomVariant(rng);
+                        SpawnEnemyVariant(chunkObj.transform, "Enemy_Patrol_1", pos1, maxAllowedRange, v1, whiteSprite);
+                        SpawnEnemyVariant(chunkObj.transform, "Enemy_Patrol_2", pos2, maxAllowedRange, v2, whiteSprite);
                     }
 
                     cursor += forward * straightLen;
                     break;
                 }
 
-                case 1: // 청크 B: 수직 벽 돌파 ↑ (모서리 전후 6유닛 이상 몬스터 미배치)
+                case 1: // 청크 B: 수직 벽 돌파 ↑ (반시계 회전 유도 -> netTurnStep +1)
                 {
-                    float safeApproach = Mathf.Max(CornerSafeMargin + 4.0f, baseChunkLen * 0.55f);
-                    float verticalClimb = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.70f);
+                    float safeApproach = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.60f);
+                    float verticalClimb = Mathf.Max(CornerSafeMargin + 6.0f, baseChunkLen * 0.75f);
 
                     CreateGroundBlock(chunkObj.transform, "ApproachFloor_B", new Vector2(safeApproach * 0.5f, -0.5f), new Vector2(safeApproach + 1f, 1f), 0f, whiteSprite);
                     CreateGroundBlock(chunkObj.transform, "VerticalWall_B", new Vector2(safeApproach + 0.5f, verticalClimb * 0.5f - 0.5f), new Vector2(1f, verticalClimb + 1f), 0f, whiteSprite);
@@ -266,13 +273,14 @@ public static class SpeedrunLevelEditor
                     Vector2 nextUp = -forward;
                     forward = nextForward;
                     up = nextUp;
+                    netTurnStep++;
                     break;
                 }
 
-                case 2: // 청크 C: 절벽 낙하 ↓ (모서리 전후 6유닛 이상 몬스터 미배치)
+                case 2: // 청크 C: 절벽 낙하 ↓ (시계 회전 유도 -> netTurnStep -1)
                 {
-                    float safeApproach = Mathf.Max(CornerSafeMargin + 4.0f, baseChunkLen * 0.55f);
-                    float cliffDrop = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.70f);
+                    float safeApproach = Mathf.Max(CornerSafeMargin + 5.0f, baseChunkLen * 0.60f);
+                    float cliffDrop = Mathf.Max(CornerSafeMargin + 6.0f, baseChunkLen * 0.75f);
 
                     CreateGroundBlock(chunkObj.transform, "ApproachFloor_C", new Vector2(safeApproach * 0.5f, -0.5f), new Vector2(safeApproach, 1f), 0f, whiteSprite);
                     CreateGroundBlock(chunkObj.transform, "CliffWall_C", new Vector2(safeApproach - 0.5f, -cliffDrop * 0.5f - 0.5f), new Vector2(1f, cliffDrop + 1f), 0f, whiteSprite);
@@ -283,12 +291,13 @@ public static class SpeedrunLevelEditor
                     Vector2 nextUp = forward;
                     forward = nextForward;
                     up = nextUp;
+                    netTurnStep--;
                     break;
                 }
 
-                case 3: // 청크 D: 긴 직선 + 연속 머리 밟기 체인 (모서리 6유닛 안전 여백 내 3마리 배치)
+                case 3: // 청크 D: 긴 직선 + 점프 높이에 맞춘 지면/공중 연계 연속 밟기 체인 (3마리)
                 {
-                    float chainLen = baseChunkLen * 1.35f;
+                    float chainLen = baseChunkLen * 1.45f;
                     float safeMinX = CornerSafeMargin;
                     float safeMaxX = chainLen - CornerSafeMargin;
 
@@ -296,12 +305,20 @@ public static class SpeedrunLevelEditor
 
                     float span = safeMaxX - safeMinX;
                     float[] ratios = new float[] { 0.14f, 0.50f, 0.86f };
-                    float chainPatrolRange = Mathf.Min(1.2f, span * 0.08f);
+                    float chainPatrolRange = Mathf.Min(1.2f, span * 0.07f);
+
+                    // 1번(광폭 지면형) -> 2번(점프 고점 부유형) -> 3번(광폭 지면형) 리듬 배치로 고속 콤보 유도
+                    EnemyVariant[] pattern = new EnemyVariant[]
+                    {
+                        EnemyVariant.WideGround,
+                        EnemyVariant.AerialJumpPeak,
+                        EnemyVariant.WideGround
+                    };
 
                     for (int m = 0; m < 3; m++)
                     {
                         float posX = safeMinX + span * ratios[m];
-                        SpawnEnemy(chunkObj.transform, $"Enemy_Chain_{m + 1}", new Vector2(posX, 0.5f), chainPatrolRange, whiteSprite);
+                        SpawnEnemyVariant(chunkObj.transform, $"Enemy_Chain_{m + 1}", posX, chainPatrolRange, pattern[m], whiteSprite);
                     }
 
                     cursor += forward * chainLen;
@@ -317,13 +334,13 @@ public static class SpeedrunLevelEditor
         goalPad.transform.localPosition = new Vector3(cursor.x, cursor.y, 0f);
         goalPad.transform.localRotation = Quaternion.Euler(0f, 0f, finalAngleDeg);
 
-        CreateGroundBlock(goalPad.transform, "GoalFloor", new Vector2(5f, -0.5f), new Vector2(10f, 1f), 0f, whiteSprite);
-        CreateGroundBlock(goalPad.transform, "GoalEndStopper", new Vector2(9.5f, 3.5f), new Vector2(1f, 8f), 0f, whiteSprite);
+        CreateGroundBlock(goalPad.transform, "GoalFloor", new Vector2(6f, -0.5f), new Vector2(12f, 1f), 0f, whiteSprite);
+        CreateGroundBlock(goalPad.transform, "GoalEndStopper", new Vector2(11.5f, 3.5f), new Vector2(1f, 8f), 0f, whiteSprite);
 
         GameObject goalGate = new GameObject("DimensionGoalGate");
         goalGate.transform.SetParent(goalPad.transform, false);
-        goalGate.transform.localPosition = new Vector3(6.5f, 3.0f, 0f);
-        goalGate.transform.localScale = new Vector3(2.2f, 6.0f, 1f);
+        goalGate.transform.localPosition = new Vector3(8.0f, 3.0f, 0f);
+        goalGate.transform.localScale = new Vector3(2.4f, 6.0f, 1f);
         goalGate.tag = "Goal";
 
         SpriteRenderer goalSr = goalGate.AddComponent<SpriteRenderer>();
@@ -334,6 +351,14 @@ public static class SpeedrunLevelEditor
         BoxCollider2D goalCol = goalGate.AddComponent<BoxCollider2D>();
         goalCol.size = Vector2.one;
         goalCol.isTrigger = true;
+    }
+
+    private static EnemyVariant PickRandomVariant(System.Random rng)
+    {
+        double v = rng.NextDouble();
+        if (v < 0.42) return EnemyVariant.WideGround;
+        if (v < 0.74) return EnemyVariant.AerialJumpPeak;
+        return EnemyVariant.StandardGround;
     }
 
     private static void CreateGroundBlock(Transform parent, string name, Vector2 localPos, Vector2 size, float localAngleZ, Sprite sprite)
@@ -354,17 +379,55 @@ public static class SpeedrunLevelEditor
         col.size = Vector2.one;
     }
 
-    private static void SpawnEnemy(Transform parent, string name, Vector2 localPos, float patrolRange, Sprite sprite)
+    private static void SpawnEnemyVariant(Transform parent, string name, float posX, float maxPatrolRange, EnemyVariant variant, Sprite sprite)
     {
+        Vector3 scale;
+        float posY;
+        Color color;
+        float speed;
+        float range;
+        bool isAerial = false;
+
+        switch (variant)
+        {
+            case EnemyVariant.WideGround:
+                // 고속 주행(18~24) 중에도 밟기 편하도록 가로 폭을 1.85배로 넓힌 지면형 몬스터
+                scale = new Vector3(1.85f, 0.95f, 1f);
+                posY = 0.48f;
+                color = new Color(0.96f, 0.36f, 0.18f, 1f);
+                speed = 1.8f;
+                range = Mathf.Min(3.4f, maxPatrolRange);
+                break;
+
+            case EnemyVariant.AerialJumpPeak:
+                // 점프 최고 높이(약 2.6유닛)에 맞춰 공중에 부유하며 넓은 밟기 판정을 제공하는 공중형 몬스터
+                scale = new Vector3(1.55f, 0.85f, 1f);
+                posY = 2.60f;
+                color = new Color(0.95f, 0.22f, 0.68f, 1f);
+                speed = 2.1f;
+                range = Mathf.Min(2.8f, maxPatrolRange);
+                isAerial = true;
+                break;
+
+            default:
+                // 표준 순찰형 몬스터 (기존 대비 가로 판정 여유 확대)
+                scale = new Vector3(1.25f, 1.05f, 1f);
+                posY = 0.53f;
+                color = new Color(0.95f, 0.22f, 0.25f, 1f);
+                speed = 2.3f;
+                range = Mathf.Min(3.2f, maxPatrolRange);
+                break;
+        }
+
         GameObject enemy = new GameObject(name);
         enemy.transform.SetParent(parent, false);
-        enemy.transform.localPosition = new Vector3(localPos.x, localPos.y, 0f);
-        enemy.transform.localScale = new Vector3(0.95f, 0.95f, 1f);
+        enemy.transform.localPosition = new Vector3(posX, posY, 0f);
+        enemy.transform.localScale = scale;
         enemy.tag = "Enemy";
 
         SpriteRenderer sr = enemy.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;
-        sr.color = new Color(0.95f, 0.22f, 0.25f, 1f);
+        sr.color = color;
         sr.sortingOrder = 8;
 
         Rigidbody2D rb = enemy.AddComponent<Rigidbody2D>();
@@ -375,8 +438,9 @@ public static class SpeedrunLevelEditor
         col.size = Vector2.one;
 
         DimensionEnemy ai = enemy.AddComponent<DimensionEnemy>();
-        ai.patrolSpeed = 2.2f;
-        ai.patrolRange = patrolRange;
+        ai.patrolSpeed = speed;
+        ai.patrolRange = range;
+        ai.isAerialHover = isAerial;
     }
 
     private static Sprite GetOrCreateWhiteSquareSprite()
