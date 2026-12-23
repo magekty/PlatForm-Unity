@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::HerbivoreData
   speciesName: Data_Hippo
   maxHealth: 180
+  bodyScale: 1.6
+  bodyColor: {r: 0.53555536, g: 0.68803287, b: 0.7830189, a: 1}
   wanderSpeed: 1.5
   fleeSpeed: 4
   detectionRadius: 4.5
-  bodyScale: 1.6
-  bodyColor: {r: 0.53555536, g: 0.68803287, b: 0.7830189, a: 1}
   canRetaliate: 0
   retaliateOnlyWhenHit: 1
   chargeSpeed: 8.5
-  contactDamage: 15
   chargeDuration: 1.4
   chargeCooldown: 2
+  contactDamage: 15
   isFlying: 0
   ignoreObstacleCollisions: 1
   shadowOffset: {x: 0.15, y: -0.45}
@@ -36,3 +36,8 @@ MonoBehaviour:
   camouflageFadeSpeed: 6
   hasIceGrip: 0
   iceGripResponse: 12
+  hasPreferredBiome: 1
+  preferredBiome: 3
+  homingStrength: 0.65
+  maxOutOfBoundsDistance: 6
+  maxOutOfBoundsDuration: 2.8

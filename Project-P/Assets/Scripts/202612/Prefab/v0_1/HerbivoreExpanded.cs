@@ -8,7 +8,8 @@ public class HerbivoreExpanded : MonoBehaviour
         Idle,
         Wander,
         Flee,
-        Charge
+        Charge,
+        ReturnHome
     }
 
     [Header("ScriptableObject Data Asset")]
@@ -29,10 +30,13 @@ public class HerbivoreExpanded : MonoBehaviour
     private AIState currentState = AIState.Idle;
     private Vector2 moveDirection;
     private Vector2 smoothedVelocity;
+    private Vector2 homeAnchorPosition;
+    private bool hasHomeAnchor;
     private float stateTimer;
     private float chargeTimer;
     private float chargeCooldownTimer;
     private float hitFlashTimer;
+    private float outOfBoundsTimer;
     private int currentHealth;
     private bool wasProvoked;
 
@@ -73,6 +77,11 @@ public class HerbivoreExpanded : MonoBehaviour
 
     public void Initialize(HerbivoreData herbivoreData)
     {
+        Initialize(herbivoreData, transform.position);
+    }
+
+    public void Initialize(HerbivoreData herbivoreData, Vector2 assignedHomePos)
+    {
         data = herbivoreData;
         if (data == null) return;
 
@@ -82,12 +91,16 @@ public class HerbivoreExpanded : MonoBehaviour
         chargeTimer = 0f;
         chargeCooldownTimer = 0f;
         hitFlashTimer = 0f;
+        outOfBoundsTimer = 0f;
+
+        homeAnchorPosition = assignedHomePos;
+        hasHomeAnchor = true;
 
         transform.localScale = new Vector3(data.bodyScale, data.bodyScale, 1f);
         if (spriteRenderer != null)
         {
             spriteRenderer.color = data.bodyColor;
-            spriteRenderer.sortingOrder = data.isFlying ? 10 : 2;
+            spriteRenderer.sortingOrder = data.isFlying ? 12 : 2;
         }
 
         SetupFlightVisualsAndCollision();
@@ -111,7 +124,7 @@ public class HerbivoreExpanded : MonoBehaviour
                 shadowRenderer = shadowObj.AddComponent<SpriteRenderer>();
                 shadowRenderer.sprite = spriteRenderer.sprite;
                 shadowRenderer.color = new Color(0f, 0f, 0f, data.shadowAlpha);
-                shadowRenderer.sortingOrder = 1;
+                shadowRenderer.sortingOrder = 11;
             }
             else
             {
@@ -127,9 +140,15 @@ public class HerbivoreExpanded : MonoBehaviour
     private void Start()
     {
         FindReferences();
+        if (!hasHomeAnchor)
+        {
+            homeAnchorPosition = transform.position;
+            hasHomeAnchor = true;
+        }
+
         if (data != null && currentHealth <= 0)
         {
-            Initialize(data);
+            Initialize(data, homeAnchorPosition);
         }
         else
         {
@@ -173,6 +192,19 @@ public class HerbivoreExpanded : MonoBehaviour
 
     private void UpdateAIState(float distToPlayer)
     {
+        // 1. 비행 개체가 벽 너머(맵 외곽)로 너무 멀리 나가거나 오래 머문 경우 강제 귀환
+        if (data.isFlying && CheckFlightOutOfBounds(out bool forcedRecall))
+        {
+            if (forcedRecall)
+            {
+                currentState = AIState.ReturnHome;
+                Vector2 toHome = homeAnchorPosition - (Vector2)transform.position;
+                moveDirection = toHome.sqrMagnitude > 0.001f ? toHome.normalized : Vector2.zero;
+                return;
+            }
+        }
+
+        // 2. 반격 돌진 상태 유지
         if (currentState == AIState.Charge)
         {
             chargeTimer -= Time.deltaTime;
@@ -184,8 +216,25 @@ public class HerbivoreExpanded : MonoBehaviour
             return;
         }
 
+        // 3. 비행 개체 강제 복귀 중이면 서식지 중심 근처에 도달할 때까지 선회 복귀 유지
+        if (currentState == AIState.ReturnHome)
+        {
+            Vector2 toHome = homeAnchorPosition - (Vector2)transform.position;
+            if (toHome.magnitude <= 2.5f)
+            {
+                outOfBoundsTimer = 0f;
+                PickNextIdleOrWanderState();
+            }
+            else
+            {
+                moveDirection = toHome.normalized;
+            }
+            return;
+        }
+
         bool playerInRange = distToPlayer <= data.detectionRadius;
 
+        // 4. 플레이어 감지 시: 반격 또는 도주
         if (playerInRange)
         {
             bool shouldCharge = data.canRetaliate &&
@@ -210,9 +259,19 @@ public class HerbivoreExpanded : MonoBehaviour
         }
         else
         {
+            // 5. 추격에서 벗어났을 때: 선호 서식지 이탈 시 귀환 본능 작동
             if (currentState == AIState.Flee)
             {
                 PickNextIdleOrWanderState();
+            }
+
+            if (IsAwayFromPreferredHabitat())
+            {
+                currentState = AIState.Wander;
+                Vector2 toHome = homeAnchorPosition - (Vector2)transform.position;
+                Vector2 randomJitter = Random.insideUnitCircle * (1f - data.homingStrength);
+                moveDirection = (toHome.normalized + randomJitter).normalized;
+                return;
             }
 
             stateTimer -= Time.deltaTime;
@@ -223,6 +282,44 @@ public class HerbivoreExpanded : MonoBehaviour
         }
     }
 
+    private bool CheckFlightOutOfBounds(out bool forcedRecall)
+    {
+        forcedRecall = false;
+        FourBiomeMapGenerator mapGen = FindFirstObjectByType<FourBiomeMapGenerator>();
+        float halfW = mapGen != null ? mapGen.mapWidth * 0.5f : 24f;
+        float halfH = mapGen != null ? mapGen.mapHeight * 0.5f : 14f;
+
+        Vector2 pos = transform.position;
+        float overX = Mathf.Max(0f, Mathf.Abs(pos.x) - halfW);
+        float overY = Mathf.Max(0f, Mathf.Abs(pos.y) - halfH);
+        float maxOver = Mathf.Max(overX, overY);
+
+        if (maxOver > 0f)
+        {
+            outOfBoundsTimer += Time.deltaTime;
+            if (maxOver >= data.maxOutOfBoundsDistance || outOfBoundsTimer >= data.maxOutOfBoundsDuration)
+            {
+                forcedRecall = true;
+            }
+            return true;
+        }
+
+        outOfBoundsTimer = Mathf.Max(0f, outOfBoundsTimer - Time.deltaTime * 2f);
+        return false;
+    }
+
+    private bool IsAwayFromPreferredHabitat()
+    {
+        if (!data.hasPreferredBiome || !hasHomeAnchor) return false;
+
+        if (localBiomeState != null && localBiomeState.HasActiveZone)
+        {
+            return localBiomeState.CurrentZoneBiome != data.preferredBiome;
+        }
+
+        return Vector2.Distance(transform.position, homeAnchorPosition) > 8.0f;
+    }
+
     private void FixedUpdate()
     {
         if (data == null) return;
@@ -230,9 +327,10 @@ public class HerbivoreExpanded : MonoBehaviour
         float baseTargetSpeed = currentState switch
         {
             AIState.Idle => 0f,
-            AIState.Wander => data.wanderSpeed,
+            AIState.Wander => IsAwayFromPreferredHabitat() ? Mathf.Lerp(data.wanderSpeed, data.fleeSpeed * 0.7f, data.homingStrength) : data.wanderSpeed,
             AIState.Flee => data.fleeSpeed,
             AIState.Charge => data.chargeSpeed,
+            AIState.ReturnHome => data.fleeSpeed * 0.85f,
             _ => 0f
         };
 
@@ -319,6 +417,15 @@ public class HerbivoreExpanded : MonoBehaviour
     private void PickNextIdleOrWanderState()
     {
         stateTimer = Random.Range(minStateDuration, maxStateDuration);
+
+        if (IsAwayFromPreferredHabitat())
+        {
+            currentState = AIState.Wander;
+            Vector2 toHome = homeAnchorPosition - (Vector2)transform.position;
+            moveDirection = toHome.sqrMagnitude > 0.001f ? toHome.normalized : Random.insideUnitCircle.normalized;
+            return;
+        }
+
         if (Random.value < 0.45f)
         {
             currentState = AIState.Idle;
@@ -327,7 +434,14 @@ public class HerbivoreExpanded : MonoBehaviour
         else
         {
             currentState = AIState.Wander;
-            moveDirection = Random.insideUnitCircle.normalized;
+            Vector2 randDir = Random.insideUnitCircle.normalized;
+            // 서식지 중심에서 너무 멀어지지 않도록 약한 구심력 보정
+            if (hasHomeAnchor)
+            {
+                Vector2 pullToHome = (homeAnchorPosition - (Vector2)transform.position) * 0.08f;
+                randDir = (randDir + pullToHome).normalized;
+            }
+            moveDirection = randDir;
         }
     }
 
@@ -356,6 +470,7 @@ public class HerbivoreExpanded : MonoBehaviour
     {
         if (data == null) return;
 
+        // 비행 개체는 외곽 벽 및 지형 장애물 충돌을 무시하고 벽 너머로 비행 가능
         if (data.isFlying && data.ignoreObstacleCollisions && collision.gameObject.GetComponent<PlayerHuntingController>() == null)
         {
             Physics2D.IgnoreCollision(bodyCollider, collision.collider, true);
@@ -377,7 +492,7 @@ public class HerbivoreExpanded : MonoBehaviour
             return;
         }
 
-        if (currentState == AIState.Wander && collision.contactCount > 0)
+        if ((currentState == AIState.Wander || currentState == AIState.Flee) && collision.contactCount > 0)
         {
             Vector2 normal = collision.GetContact(0).normal;
             moveDirection = Vector2.Reflect(moveDirection, normal).normalized;
@@ -389,5 +504,11 @@ public class HerbivoreExpanded : MonoBehaviour
         if (data == null) return;
         Gizmos.color = data.canRetaliate ? new Color(1f, 0.25f, 0.25f, 0.7f) : new Color(1f, 0.85f, 0.2f, 0.6f);
         Gizmos.DrawWireSphere(transform.position, data.detectionRadius);
+
+        if (hasHomeAnchor)
+        {
+            Gizmos.color = new Color(0.2f, 0.9f, 1f, 0.5f);
+            Gizmos.DrawLine(transform.position, homeAnchorPosition);
+        }
     }
 }

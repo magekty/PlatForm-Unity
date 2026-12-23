@@ -1,71 +1,135 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class HerbivoreDataSpawner : MonoBehaviour
 {
-    [Header("Original Prefab (Herbivore_Base)")]
-    public HerbivoreExpanded herbivoreBasePrefab;
+    [Header("Base Original Prefab (HerbivoreExpanded 부착 필수)")]
+    public GameObject herbivoreBasePrefab;
 
     [Header("ScriptableObject Data Assets")]
-    public HerbivoreData[] herbivoreDataList;
+    public List<HerbivoreData> herbivoreDataList = new List<HerbivoreData>();
 
     [Header("Spawn Settings")]
-    public int totalSpawnCount = 18;
-    public Vector2 spawnAreaSize = new Vector2(24f, 14f);
-    public float minSafeDistanceFromPlayer = 4f;
+    public int totalSpawnCount = 16;
+    public Vector2 spawnAreaSize = new Vector2(44f, 24f);
+    public float safeDistanceFromPlayer = 4.5f;
+    public float quadrantPadding = 2.0f;
+
+    private BiomeZone[] cachedBiomeZones;
 
     private void Start()
     {
-        SpawnAllFromData();
+        if (herbivoreBasePrefab == null || herbivoreDataList == null || herbivoreDataList.Count == 0)
+        {
+            Debug.LogWarning("[HerbivoreDataSpawner] Base Prefab 또는 HerbivoreData 리스트가 비어 있습니다.");
+            return;
+        }
+
+        cachedBiomeZones = FindObjectsByType<BiomeZone>(FindObjectsSortMode.None);
+        SyncWithMapGenerator();
+        SpawnAllHerbivores();
     }
 
-    public void SpawnAllFromData()
+    private void SyncWithMapGenerator()
     {
-        if (herbivoreBasePrefab == null)
+        FourBiomeMapGenerator mapGen = FindFirstObjectByType<FourBiomeMapGenerator>();
+        if (mapGen != null)
         {
-            Debug.LogWarning("[HerbivoreDataSpawner] Herbivore_Base 프리팹이 연결되지 않았습니다.");
-            return;
+            spawnAreaSize = new Vector2(mapGen.mapWidth - 3f, mapGen.mapHeight - 3f);
         }
+    }
 
-        if (herbivoreDataList == null || herbivoreDataList.Length == 0)
-        {
-            Debug.LogWarning("[HerbivoreDataSpawner] 등록된 HerbivoreData 에셋이 없습니다.");
-            return;
-        }
-
+    public void SpawnAllHerbivores()
+    {
+        Vector2 playerPos = Vector2.zero;
         PlayerHuntingController player = FindFirstObjectByType<PlayerHuntingController>();
-        Vector2 playerPos = player != null ? (Vector2)player.transform.position : Vector2.zero;
+        if (player != null)
+        {
+            playerPos = player.transform.position;
+        }
 
         for (int i = 0; i < totalSpawnCount; i++)
         {
-            HerbivoreData chosenData = herbivoreDataList[Random.Range(0, herbivoreDataList.Length)];
-            if (chosenData == null) continue;
+            HerbivoreData selectedData = herbivoreDataList[i % herbivoreDataList.Count];
+            if (selectedData == null) continue;
 
-            Vector2 spawnPos = GetValidRandomPosition(playerPos);
-            HerbivoreExpanded instance = Instantiate(herbivoreBasePrefab, spawnPos, Quaternion.identity, transform);
-            instance.Initialize(chosenData);
+            Vector2 spawnPos = GetHabitatSpawnPosition(selectedData, playerPos);
+            GameObject instance = Instantiate(herbivoreBasePrefab, spawnPos, Quaternion.identity, transform);
+
+            HerbivoreExpanded expanded = instance.GetComponent<HerbivoreExpanded>();
+            if (expanded == null)
+            {
+                expanded = instance.AddComponent<HerbivoreExpanded>();
+            }
+
+            expanded.Initialize(selectedData, spawnPos);
         }
     }
 
-    private Vector2 GetValidRandomPosition(Vector2 playerPos)
+    private Vector2 GetHabitatSpawnPosition(HerbivoreData data, Vector2 playerPos)
     {
-        Vector2 center = transform.position;
-        for (int attempt = 0; attempt < 15; attempt++)
-        {
-            float rx = Random.Range(-spawnAreaSize.x * 0.5f, spawnAreaSize.x * 0.5f);
-            float ry = Random.Range(-spawnAreaSize.y * 0.5f, spawnAreaSize.y * 0.5f);
-            Vector2 candidate = center + new Vector2(rx, ry);
+        Rect targetRect = GetBiomeRect(data);
 
-            if (Vector2.Distance(candidate, playerPos) >= minSafeDistanceFromPlayer)
+        for (int attempt = 0; attempt < 30; attempt++)
+        {
+            float rx = Random.Range(targetRect.xMin, targetRect.xMax);
+            float ry = Random.Range(targetRect.yMin, targetRect.yMax);
+            Vector2 candidate = new Vector2(rx, ry);
+
+            if (Vector2.Distance(candidate, playerPos) >= safeDistanceFromPlayer)
             {
                 return candidate;
             }
         }
-        return center + new Vector2(spawnAreaSize.x * 0.4f, 0f);
+
+        return new Vector2(targetRect.center.x, targetRect.center.y);
     }
 
-    private void OnDrawGizmosSelected()
+    private Rect GetBiomeRect(HerbivoreData data)
     {
-        Gizmos.color = new Color(0.2f, 0.9f, 0.4f, 0.7f);
-        Gizmos.DrawWireCube(transform.position, new Vector3(spawnAreaSize.x, spawnAreaSize.y, 0f));
+        float halfW = spawnAreaSize.x * 0.5f;
+        float halfH = spawnAreaSize.y * 0.5f;
+
+        if (!data.hasPreferredBiome)
+        {
+            return new Rect(-halfW, -halfH, spawnAreaSize.x, spawnAreaSize.y);
+        }
+
+        // 씬에 배치된 BiomeZone이 있으면 실제 구역 경계를 우선 사용
+        if (cachedBiomeZones != null)
+        {
+            foreach (BiomeZone zone in cachedBiomeZones)
+            {
+                if (zone != null && zone.zoneBiome == data.preferredBiome)
+                {
+                    BoxCollider2D box = zone.GetComponent<BoxCollider2D>();
+                    if (box != null)
+                    {
+                        Bounds b = box.bounds;
+                        return new Rect(
+                            b.min.x + quadrantPadding,
+                            b.min.y + quadrantPadding,
+                            Mathf.Max(2f, b.size.x - quadrantPadding * 2f),
+                            Mathf.Max(2f, b.size.y - quadrantPadding * 2f)
+                        );
+                    }
+                }
+            }
+        }
+
+        // 기본 4분면 매핑 (좌상: 초원, 우상: 사막, 좌하: 얼음, 우하: 습지)
+        switch (data.preferredBiome)
+        {
+            case BiomeManager.BiomeType.Grassland:
+                return new Rect(-halfW, quadrantPadding * 0.5f, halfW - quadrantPadding, halfH - quadrantPadding);
+            case BiomeManager.BiomeType.Desert:
+                return new Rect(quadrantPadding * 0.5f, quadrantPadding * 0.5f, halfW - quadrantPadding, halfH - quadrantPadding);
+            case BiomeManager.BiomeType.Ice:
+                return new Rect(-halfW, -halfH, halfW - quadrantPadding, halfH - quadrantPadding);
+            case BiomeManager.BiomeType.Wetland:
+                return new Rect(quadrantPadding * 0.5f, -halfH, halfW - quadrantPadding, halfH - quadrantPadding);
+            default:
+                return new Rect(-halfW, -halfH, spawnAreaSize.x, spawnAreaSize.y);
+        }
     }
 }
