@@ -18910,6 +18910,68 @@ BoxCollider2D:
   m_AutoTiling: 0
   m_Size: {x: 0.55, y: 1.1}
   m_EdgeRadius: 0
+--- !u!1 &2055280280
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2055280282}
+  - component: {fileID: 2055280281}
+  m_Layer: 0
+  m_Name: MigratoryBirdFlock
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2055280281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055280280}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0fd11c91f65edff438e0ec4f14582a71, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MigratoryBirdFlock
+  birdCount: 14
+  birdScale: 0.52
+  birdColor: {r: 0.96, g: 0.98, b: 1, a: 0.95}
+  shadowColor: {r: 0.05, g: 0.08, b: 0.14, a: 0.24}
+  shadowOffset: {x: 0.45, y: -0.65}
+  cruiseSpeed: 6.8
+  maxSpeed: 8.8
+  turnResponsiveness: 4.2
+  extendBeyondWall: 2.5
+  orbitPrecessionSpeed: 0.06
+  neighborRadius: 3.2
+  separationDistance: 1.15
+  separationWeight: 2.4
+  alignmentWeight: 1.3
+  cohesionWeight: 1.2
+  routeGuideWeight: 2.6
+  wingFlapSpeed: 9
+  wingFlapAmount: 0.22
+--- !u!4 &2055280282
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055280280}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2056602317
 GameObject:
   m_ObjectHideFlags: 0
@@ -19034,6 +19096,77 @@ SpriteRenderer:
   m_SpriteTileMode: 0
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
+--- !u!1 &2062601400
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2062601403}
+  - component: {fileID: 2062601402}
+  - component: {fileID: 2062601401}
+  m_Layer: 0
+  m_Name: VisualFXManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2062601401
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2062601400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e2241043f3652640a4a9b6edd3b5c1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HuntingJuiceFX
+  enableAlertPopups: 1
+  enableFootprintsAndDust: 1
+  enableBulletTrailsAndFlash: 1
+  enableHitBurstParticles: 1
+  footprintStepDistance: 0.85
+  footprintLifetime: 3.2
+--- !u!114 &2062601402
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2062601400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a76595f07f9494dbe16faae31be2f2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BiomeAtmosphereFX
+  cloudCount: 6
+  cloudMinSpeed: 0.6
+  cloudMaxSpeed: 1.4
+  cloudDirection: {x: 1, y: -0.25}
+  cloudShadowAlpha: 0.45
+  cloudScaleRange: {x: 9, y: 16}
+  enableBiomeParticles: 1
+  maxParticlesPerBiome: 45
+--- !u!4 &2062601403
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2062601400}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2082449890
 GameObject:
   m_ObjectHideFlags: 0
@@ -19373,3 +19506,5 @@ SceneRoots:
   - {fileID: 730278122}
   - {fileID: 1147193229}
   - {fileID: 664584237}
+  - {fileID: 2062601403}
+  - {fileID: 2055280282}
