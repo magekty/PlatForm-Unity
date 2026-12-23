@@ -24,6 +24,7 @@ public class HerbivoreExpanded : MonoBehaviour
     private SpriteRenderer shadowRenderer;
     private Transform playerTransform;
     private BiomeManager biomeManager;
+    private EntityBiomeState localBiomeState;
 
     private AIState currentState = AIState.Idle;
     private Vector2 moveDirection;
@@ -31,9 +32,9 @@ public class HerbivoreExpanded : MonoBehaviour
     private float stateTimer;
     private float chargeTimer;
     private float chargeCooldownTimer;
+    private float hitFlashTimer;
     private int currentHealth;
     private bool wasProvoked;
-    private int activeTerrainZones;
 
     public HerbivoreData Data => data;
     public AIState CurrentState => currentState;
@@ -43,6 +44,7 @@ public class HerbivoreExpanded : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        localBiomeState = GetComponent<EntityBiomeState>();
 
         rb.gravityScale = 0f;
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
@@ -79,6 +81,7 @@ public class HerbivoreExpanded : MonoBehaviour
         wasProvoked = false;
         chargeTimer = 0f;
         chargeCooldownTimer = 0f;
+        hitFlashTimer = 0f;
 
         transform.localScale = new Vector3(data.bodyScale, data.bodyScale, 1f);
         if (spriteRenderer != null)
@@ -145,6 +148,11 @@ public class HerbivoreExpanded : MonoBehaviour
         if (biomeManager == null)
         {
             biomeManager = FindFirstObjectByType<BiomeManager>();
+        }
+
+        if (localBiomeState == null)
+        {
+            localBiomeState = GetComponent<EntityBiomeState>();
         }
     }
 
@@ -244,6 +252,19 @@ public class HerbivoreExpanded : MonoBehaviour
         }
     }
 
+    private BiomeManager.BiomeType GetActiveBiome()
+    {
+        if (localBiomeState != null && localBiomeState.HasActiveZone)
+        {
+            return localBiomeState.CurrentZoneBiome;
+        }
+        if (biomeManager != null)
+        {
+            return biomeManager.currentBiome;
+        }
+        return BiomeManager.BiomeType.Grassland;
+    }
+
     private float GetCurrentEnvironmentSpeedMultiplier()
     {
         if (data.isFlying) return 1.0f;
@@ -258,22 +279,29 @@ public class HerbivoreExpanded : MonoBehaviour
 
     private bool IsWetlandEnvironment()
     {
-        return biomeManager != null && biomeManager.currentBiome == BiomeManager.BiomeType.Wetland;
+        return GetActiveBiome() == BiomeManager.BiomeType.Wetland;
     }
 
     private bool IsDesertEnvironment()
     {
-        return biomeManager != null && biomeManager.currentBiome == BiomeManager.BiomeType.Desert;
+        return GetActiveBiome() == BiomeManager.BiomeType.Desert;
     }
 
     private bool IsIceEnvironment()
     {
-        return biomeManager != null && biomeManager.currentBiome == BiomeManager.BiomeType.Ice;
+        return GetActiveBiome() == BiomeManager.BiomeType.Ice;
     }
 
     private void UpdateCamouflageVisuals()
     {
         if (spriteRenderer == null || data == null) return;
+
+        if (hitFlashTimer > 0f)
+        {
+            hitFlashTimer -= Time.deltaTime;
+            spriteRenderer.color = new Color(1f, 0.25f, 0.25f, 1f);
+            return;
+        }
 
         float targetAlpha = 1.0f;
         bool isStationary = currentState == AIState.Idle || rb.linearVelocity.sqrMagnitude < 0.05f;
@@ -307,6 +335,7 @@ public class HerbivoreExpanded : MonoBehaviour
     {
         currentHealth -= damageAmount;
         wasProvoked = true;
+        hitFlashTimer = 0.12f;
 
         if (currentHealth <= 0)
         {
