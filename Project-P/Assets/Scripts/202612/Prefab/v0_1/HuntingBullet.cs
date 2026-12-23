@@ -27,10 +27,18 @@ public class HuntingBullet : MonoBehaviour
     {
         if (other.GetComponent<PlayerHuntingController>() != null) return;
 
-        HerbivoreBase herbivore = other.GetComponent<HerbivoreBase>();
-        if (herbivore != null)
+        HerbivoreExpanded expandedAnimal = other.GetComponent<HerbivoreExpanded>();
+        if (expandedAnimal != null)
         {
-            herbivore.TakeDamage(damage);
+            expandedAnimal.TakeDamage(damage);
+            Destroy(gameObject);
+            return;
+        }
+
+        HerbivoreBase legacyAnimal = other.GetComponent<HerbivoreBase>();
+        if (legacyAnimal != null)
+        {
+            legacyAnimal.TakeDamage(damage);
             Destroy(gameObject);
             return;
         }

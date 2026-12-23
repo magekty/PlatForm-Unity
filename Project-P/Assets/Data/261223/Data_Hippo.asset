@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 861980e95e6f91f4a98679cc7c5a7fde, type: 3}
+  m_Name: Data_Hippo
+  m_EditorClassIdentifier: Assembly-CSharp::HerbivoreData
+  speciesName: Data_Hippo
+  maxHealth: 180
+  wanderSpeed: 1.5
+  fleeSpeed: 4
+  detectionRadius: 4.5
+  bodyScale: 1.6
+  bodyColor: {r: 0.53555536, g: 0.68803287, b: 0.7830189, a: 1}
+  canRetaliate: 0
+  retaliateOnlyWhenHit: 1
+  chargeSpeed: 8.5
+  contactDamage: 15
+  chargeDuration: 1.4
+  chargeCooldown: 2
+  isFlying: 0
+  ignoreObstacleCollisions: 1
+  shadowOffset: {x: 0.15, y: -0.45}
+  shadowAlpha: 0.35
+  canSwim: 1
+  wetlandSpeedMultiplier: 1.6
+  hasDesertCamouflage: 0
+  camouflageAlpha: 0.18
+  camouflageFadeSpeed: 6
+  hasIceGrip: 0
+  iceGripResponse: 12

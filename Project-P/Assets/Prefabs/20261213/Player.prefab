@@ -135,6 +135,7 @@ GameObject:
   - component: {fileID: 279546876318633841}
   - component: {fileID: 1400363148410518386}
   - component: {fileID: 4275799760114581606}
+  - component: {fileID: -5654909823826519326}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -308,3 +309,18 @@ MonoBehaviour:
   firePoint: {fileID: 1353691863148879836}
   bulletSpeed: 16
   fireCooldown: 0.2
+--- !u!114 &-5654909823826519326
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8332978002618563091}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ddee833fb535ae41ac90453b944cfac, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealthReceiver
+  maxHealth: 100
+  invulnerableDuration: 0.8
+  knockbackForce: 7

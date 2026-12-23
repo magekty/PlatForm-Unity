@@ -405,6 +405,7 @@ GameObject:
   m_Component:
   - component: {fileID: 751709490}
   - component: {fileID: 751709489}
+  - component: {fileID: 751709491}
   m_Layer: 0
   m_Name: HerbivoreSpawner
   m_TagString: Untagged
@@ -419,7 +420,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 751709488}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d758102c5fe6d184db7f622d0e016fb6, type: 3}
   m_Name: 
@@ -446,6 +447,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &751709491
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 751709488}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b29f73985f99b244b77ddf0371aa7c5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HerbivoreDataSpawner
+  herbivoreBasePrefab: {fileID: 5085919288351172135, guid: 4c77fa7ca44d0d745935f467bb580cdc, type: 3}
+  herbivoreDataList:
+  - {fileID: 11400000, guid: ae2be5abece95b645b418e85c862eb49, type: 2}
+  - {fileID: 11400000, guid: 228513ce741cf86488f29c2ecb332654, type: 2}
+  - {fileID: 11400000, guid: b4f5e3422d0d2ff41a95a33c4eb3c00e, type: 2}
+  - {fileID: 11400000, guid: 20cd18317b6fd104ba014eb63830e923, type: 2}
+  - {fileID: 11400000, guid: d9156265efcef2c42b4e5203d2518adb, type: 2}
+  totalSpawnCount: 18
+  spawnAreaSize: {x: 24, y: 14}
+  minSafeDistanceFromPlayer: 4
 --- !u!1 &933524695
 GameObject:
   m_ObjectHideFlags: 0
@@ -859,6 +882,57 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1 &1614607721
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1614607723}
+  - component: {fileID: 1614607722}
+  m_Layer: 0
+  m_Name: BiomeManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1614607722
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1614607721}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 276ec186d0ea31442aa657c2fb80cb2e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BiomeManager
+  currentBiome: 0
+  groundRenderer: {fileID: 0}
+  grasslandColor: {r: 0.14, g: 0.26, b: 0.18, a: 1}
+  desertColor: {r: 0.76, g: 0.64, b: 0.42, a: 1}
+  iceColor: {r: 0.68, g: 0.86, b: 0.94, a: 1}
+  wetlandColor: {r: 0.16, g: 0.32, b: 0.38, a: 1}
+  iceSlideResponse: 3
+--- !u!4 &1614607723
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1614607721}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &4255286441982767382
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -927,3 +1001,4 @@ SceneRoots:
   - {fileID: 933524698}
   - {fileID: 381430689}
   - {fileID: 1327388378}
+  - {fileID: 1614607723}

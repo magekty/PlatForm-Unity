@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 861980e95e6f91f4a98679cc7c5a7fde, type: 3}
+  m_Name: Data_Albatross
+  m_EditorClassIdentifier: Assembly-CSharp::HerbivoreData
+  speciesName: Data_Albatross
+  maxHealth: 40
+  wanderSpeed: 3.5
+  fleeSpeed: 7.5
+  detectionRadius: 6.5
+  bodyScale: 0.7
+  bodyColor: {r: 1, g: 1, b: 1, a: 1}
+  canRetaliate: 0
+  retaliateOnlyWhenHit: 1
+  chargeSpeed: 8.5
+  contactDamage: 15
+  chargeDuration: 1.4
+  chargeCooldown: 2
+  isFlying: 1
+  ignoreObstacleCollisions: 1
+  shadowOffset: {x: 0.15, y: -0.45}
+  shadowAlpha: 0.35
+  canSwim: 0
+  wetlandSpeedMultiplier: 1.45
+  hasDesertCamouflage: 0
+  camouflageAlpha: 0.18
+  camouflageFadeSpeed: 6
+  hasIceGrip: 0
+  iceGripResponse: 12
