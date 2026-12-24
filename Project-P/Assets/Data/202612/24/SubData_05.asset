@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 25f391f03b8eba840a0d4ffb14e56fa4, type: 3}
+  m_Name: SubData_05
+  m_EditorClassIdentifier: Assembly-CSharp::DeepSeaRoguelike.SubmarineDataSO
+  submarineName: "\uB8E8\uBBF8\uB098 \uC2A4\uCE74\uC6B0\uD2B8"
+  bodyColor: {r: 0.15, g: 0.65, b: 0.6, a: 1}
+  thrustForce: 25
+  maxSpeed: 10
+  maxCargoWeight: 40
+  maxOxygen: 125
+  maxDurability: 90
+  safeMaxDepth: 230
+  headlightScale: 1.8

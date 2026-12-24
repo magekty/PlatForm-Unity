@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dedc8da04f21c0148b93d2215166b578, type: 3}
+  m_Name: DefaultFlightData
+  m_EditorClassIdentifier: Assembly-CSharp::FlightDataSO
+  thrustForce: 18
+  maxSpeed: 38
+  minTakeoffSpeed: 14
+  stallSpeed: 10.5
+  liftCoefficient: 1.15
+  autoTakeoffPitchAngle: 7.5
+  pitchSpeed: 65
+  maxPitchAngle: 45
+  minPitchAngle: -45
+  groundDrag: 1.6
+  airDrag: 0.35
+  baseCameraOrthoSize: 6.5
+  maxCameraOrthoSize: 15.5
+  followSmoothTime: 0.12
+  baseLookAheadX: 3.5
+  maxSpeedLookAheadX: 9.5
+  verticalOffset: 1.6
+  minCameraY: 2.2
+  zoomSmoothSpeed: 4
+  accelerationZoomFactor: 0.2
+  groundChunkWidth: 60
+  groundChunkCount: 7
+  markerInterval: 25
+  cloudPoolCount: 50
+  cloudHorizontalRange: 160
+  cloudMinHeight: 6
+  cloudMaxHeight: 110
